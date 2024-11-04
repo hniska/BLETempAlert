@@ -1,7 +1,7 @@
 [ntfy]
 enabled = false
 server = "https://ntfy.sh"
-topic = "your-topic-name"
+topic = "test_topic"
 username = ""
 password = ""
 priority = "high"
