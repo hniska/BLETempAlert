@@ -5,13 +5,61 @@ from bleak import BleakScanner
 from pasco.pasco_ble_device import PASCOBLEDevice
 import asyncio
 
-
 class AsyncPASCODevice(PASCOBLEDevice):
     """Extended PASCO device class with proper async support"""
+    
+    # List of compatible PASCO device names
+    COMPATIBLE_DEVICES = [
+        '//code.Node', 'Accel Alt', 'CO2', 'Conductivity', 
+        '//control.Node', 'Current', 'Diffraction', 'Drop Counter',
+        'Force Accel', 'Light', 'Load Cell', 'Mag Field', 'Motion',
+        'O2', 'Optical DO', 'pH', 'Pressure', 'Rotary Motion',
+        'Smart Cart', 'Temperature', 'Voltage', 'Weather',
+    ]
     
     def __init__(self):
         super().__init__()
         self._loop = asyncio.get_running_loop()  # Use the current event loop
+
+    @classmethod
+    async def scan(cls):
+        """Scan for PASCO BLE devices asynchronously
+        
+        Returns:
+            list[BLEDevice]: List of discovered compatible PASCO devices
+        """
+        found_devices = []
+        devices = await BleakScanner.discover()
+        
+        for device in devices:
+            if device.name:
+                for compatible_device in cls.COMPATIBLE_DEVICES:
+                    if compatible_device in device.name and device not in found_devices:
+                        found_devices.append(device)
+        
+        return found_devices
+
+    @classmethod
+    async def connect(cls, device: BLEDevice):
+        """Connect to a specific PASCO device asynchronously
+        
+        Args:
+            device (BLEDevice): The Bluetooth device to connect to
+            
+        Returns:
+            AsyncPASCODevice: Connected device instance or None if connection fails
+        """
+        pasco_device = cls()
+        pasco_device._client = BleakClient(device.address)
+        
+        try:
+            await pasco_device._async_connect()
+            pasco_device._set_device_params(device)
+            pasco_device.initialize_device()
+            return pasco_device
+        except Exception as e:
+            print(f"Failed to connect: {e}")
+            return None
         
     async def async_read_data(self, measurement):
         """Async version of read_data"""
@@ -46,44 +94,9 @@ class AsyncPASCODevice(PASCOBLEDevice):
         one_shot_cmd = [self.GCMD_READ_ONE_SAMPLE, packet_size]
         await self.write_await_callback(service_id, one_shot_cmd)
 
-async def scan_for_pasco_devices():
-    """Scan for PASCO BLE devices asynchronously"""
-    compatible_devices = [
-        '//code.Node', 'Accel Alt', 'CO2', 'Conductivity', 
-        '//control.Node', 'Current', 'Diffraction', 'Drop Counter',
-        'Force Accel', 'Light', 'Load Cell', 'Mag Field', 'Motion',
-        'O2', 'Optical DO', 'pH', 'Pressure', 'Rotary Motion',
-        'Smart Cart', 'Temperature', 'Voltage', 'Weather',
-    ]
-    
-    found_devices = []
-    devices = await BleakScanner.discover()
-    
-    for device in devices:
-        if device.name:
-            for compatible_device in compatible_devices:
-                if compatible_device in device.name and device not in found_devices:
-                    found_devices.append(device)
-    
-    return found_devices
-
-async def connect_to_device(device):
-    """Connect to a specific PASCO device asynchronously"""
-    pasco_device = AsyncPASCODevice()
-    pasco_device._client = BleakClient(device.address)
-    
-    try:
-        await pasco_device._async_connect()
-        pasco_device._set_device_params(device)
-        pasco_device.initialize_device()
-        return pasco_device
-    except Exception as e:
-        print(f"Failed to connect: {e}")
-        return None
-
 async def main():
     print("Scanning for PASCO devices...")
-    found_devices = await scan_for_pasco_devices()
+    found_devices = await AsyncPASCODevice.scan()
     
     if not found_devices:
         print("No PASCO devices found!")
@@ -91,8 +104,7 @@ async def main():
     
     print("\nDevices Found:")
     for i, device in enumerate(found_devices):
-        display_name = device.name.split('>')
-        print(f'{i}: {display_name[0]}')
+        print(f'{i}: {device.name}')
     
     # Device selection
     selected_device = found_devices[0]
@@ -108,7 +120,7 @@ async def main():
                 print("Please enter a valid number.")
     
     print(f"\nConnecting to {selected_device.name}...")
-    pasco_device = await connect_to_device(selected_device)
+    pasco_device = await AsyncPASCODevice.connect(selected_device)
     
     if pasco_device:
         print("Successfully connected!")
@@ -129,6 +141,7 @@ async def main():
             print("\nDisconnected from device")
     else:
         print("Failed to connect to device")
+
 
 if __name__ == "__main__":
     asyncio.run(main())
