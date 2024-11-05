@@ -65,20 +65,28 @@ class BLEDeviceManager:
             except Exception as e:
                 logger.error(f"Error scanning for devices: {e}")
                 raise HTTPException(status_code=500, detail=str(e))
-
-
+                
     async def connect_device(self, device_id: str) -> bool:
         """Connect to a specific device"""
         async with self._lock:
             try:
+                logger.info(f"Attempting to connect to device with ID: {device_id}")
+                
                 if self.connected_device:
+                    logger.info("Existing device connected, disconnecting first")
                     await self.disconnect_device()
                 
+                logger.info("Initializing PASCO BLE device")
                 temp_sensor = PASCOBLEDevice()
+                
+                logger.info("Scanning for devices")
                 found_devices = temp_sensor.scan()
+                logger.info(f"Found {len(found_devices)} devices")
                 
                 try:
                     device_index = int(device_id)
+                    logger.info(f"Parsed device index: {device_index}")
+                    
                     if not found_devices or device_index >= len(found_devices):
                         logger.error(f"Invalid device index: {device_id}")
                         raise HTTPException(
@@ -93,12 +101,22 @@ class BLEDeviceManager:
                     )
                 
                 selected_device = found_devices[device_index]
+                logger.info(f"Selected device: {getattr(selected_device, 'name', 'Unknown')} at index {device_index}")
+                
+                logger.info("Attempting to connect to selected device")
+                if temp_sensor is None:
+                    logger.error("temp_sensor is None before connect attempt")
+                    raise HTTPException(status_code=500, detail="Failed to initialize device")
+                    
                 temp_sensor.connect(selected_device)
+                logger.info("Connect call completed")
                 
                 if temp_sensor.is_connected():
+                    logger.info("Successfully connected to device")
                     self.connected_device = temp_sensor
                     return True
                 else:
+                    logger.error("Device connection check failed")
                     raise HTTPException(
                         status_code=500,
                         detail="Failed to connect to device"
@@ -108,6 +126,7 @@ class BLEDeviceManager:
                 raise
             except Exception as e:
                 logger.error(f"Error connecting to device: {e}")
+                logger.error(f"Error type: {type(e)}")
                 raise HTTPException(status_code=500, detail=str(e))
 
     async def disconnect_device(self) -> bool:
@@ -230,11 +249,11 @@ class TemperatureMonitor:
                                 f"Target temperature of {self.target_temperature:.1f} degrees has been reached"
                             )
                     
-                    await asyncio.sleep(2)  # Sample every 2 seconds
+                    await asyncio.sleep(2) 
                     
                 except Exception as e:
                     logger.error(f"Error in monitor loop: {e}")
-                    await asyncio.sleep(2)  # Wait before retry
+                    await asyncio.sleep(2) 
                     
         except asyncio.CancelledError:
             logger.info("Monitoring cancelled")
@@ -269,15 +288,6 @@ class TemperatureMonitor:
 
 # Initialize FastAPI app
 app = FastAPI(title="Temperature Monitor")
-
-# Enable CORS for development
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 # Initialize managers
 device_manager = BLEDeviceManager()
@@ -361,11 +371,6 @@ async def update_notification_settings(
     if ntfy_topic is not None:
         config_manager.update_ntfy_config(topic=ntfy_topic)
     return {"success": True}
-
-# Serve static files (for production)
-static_path = Path("static")
-if static_path.exists():
-    app.mount("/", StaticFiles(directory="static", html=True), name="static")
 
 if __name__ == "__main__":
     import uvicorn

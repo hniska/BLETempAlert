@@ -1,5 +1,5 @@
 [ntfy]
-enabled = false
+enabled = true
 server = "https://ntfy.sh"
 topic = "test_topic"
 username = ""
@@ -10,7 +10,7 @@ tags = [
 ]
 
 [voice]
-enabled = true
+enabled = false
 
 [data_recording]
 enabled = true
