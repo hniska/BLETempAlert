@@ -106,46 +106,50 @@ def temp_monitor_ui(
     
     logger.debug(f"Setting data attributes: {data_attrs}")
     
-    return Article(  # Wrap in Article for consistent parsing
-        Div(  # This div will have the data attributes
-            Div(
-                P(error_message, cls="text-red-500 font-bold"),
-                cls="mb-4"
-            ) if error_message else None,
-            Div(
-                H3("Current Temperature", cls="text-xl font-bold"),
-                P(f"{current_temp:.1f}°C" if current_temp is not None else "N/A"),
-                P(f"Last Update: {last_update.strftime('%Y-%m-%d %H:%M:%S')}" if last_update else "N/A"),
-                cls="mb-4"
+    return Div(  # This div will have the data attributes
+        Div(
+            P(error_message, cls="text-red-500 font-bold"),
+            cls="mb-4"
+        ) if error_message else None,
+        Div(
+            H3("Current Temperature", cls="text-xl font-bold"),
+            P(
+                f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
+                cls="text-6xl font-bold my-4"
             ),
-            Div(
-                H3("Target Temperature", cls="text-xl font-bold"),
-                P(f"{target_temp:.1f}°C" if target_temp is not None else "Not set"),
-                cls="mb-4"
+            P(
+                f"Last Update: {last_update.strftime('%Y-%m-%d %H:%M:%S')}" if last_update else "N/A",
+                cls="text-sm text-gray-600"
             ),
-            Div(
-                H3("Notifications", cls="text-xl font-bold"),
-                Form(
-                    Label(
-                        Input(
-                            type="checkbox",
-                            name="notifications_enabled",
-                            checked=notifications_enabled,
-                            cls="mr-2"
-                        ),
-                        "Enable Notifications",
-                        cls="flex items-center"
+            cls="mb-6"
+        ),
+        Div(
+            H3("Target Temperature", cls="text-xl font-bold"),
+            P(f"{target_temp:.1f}°C" if target_temp is not None else "Not set"),
+            cls="mb-4"
+        ),
+        Div(
+            H3("Notifications", cls="text-xl font-bold"),
+            Form(
+                Label(
+                    Input(
+                        type="checkbox",
+                        name="notifications_enabled",
+                        checked=notifications_enabled,
+                        cls="mr-2"
                     ),
-                    hx_post="/toggle-notifications",
-                    hx_trigger="change",
-                    hx_swap="none",
-                    cls="mb-4"
+                    "Enable Notifications",
+                    cls="flex items-center"
                 ),
-                cls="mt-4"
+                hx_post="/toggle-notifications",
+                hx_trigger="change",
+                hx_swap="none",
+                cls="mb-4"
             ),
-            cls="p-4 bg-gray-100 rounded-lg",
-            **data_attrs  # Apply data attributes to this div
-        )
+            cls="mt-4"
+        ),
+        cls="p-4 bg-gray-100 rounded-lg",
+        **data_attrs
     )
 
 # Create FastHTML app
@@ -267,36 +271,12 @@ async def safe_scan(device: Any) -> list:
 @rt("/")
 async def get():
     """Main page route"""
-    # Create the device list section based on current state
-    device_list_content = None
-    if state.found_devices:
-        device_list_content = Div(
-            Form(
-                Select(
-                    *[Option(
-                        f"{dev.name}",
-                        value=str(i),
-                        selected=(state.temp_sensor and dev.name == state.temp_sensor.name),
-                        cls="p-2"
-                    ) for i, dev in enumerate(state.found_devices)],
-                    name="device_index",
-                    cls="w-full p-2 border rounded mb-2"
-                ),
-                Button(
-                    "Disconnect" if state.temp_sensor else "Connect",
-                    type="submit",
-                    cls=f"{'bg-red-500' if state.temp_sensor else 'bg-blue-500'} text-white px-4 py-2 rounded w-full"
-                ),
-                hx_post="/disconnect" if state.temp_sensor else "/connect",
-                hx_target="#device-list"
-            ),
-            Div(
-                f"Connected to {state.temp_sensor.name}" if state.temp_sensor else "",
-                cls="text-green-500 font-bold mt-2",
-                id="connection-status"
-            ),
-            id="device-list"
-        )
+    # Check if we have existing devices in state
+    device_list_content = device_connection_ui(
+        state.found_devices,
+        state.temp_sensor,
+        state.connected_device_index
+    ) if state.found_devices else device_connection_ui([], None, None)
 
     return Titled(
         "Temperature Monitor",
@@ -350,8 +330,10 @@ async def get():
                         hx_post="/scan",
                         hx_target="#device-list"
                     ),
-                    # Insert the device list content if it exists
-                    device_list_content if device_list_content else Div(id="device-list", cls="mt-4"),
+                    Div(
+                        device_list_content,  # Show existing devices if available
+                        id="device-list",
+                    ),
                     cls="mb-6"
                 ),
                 # Temperature monitor UI with SSE
@@ -563,53 +545,94 @@ async def get():
     )
 
 
+# Add this helper function near the top with other UI functions
+def device_connection_ui(devices: List[Any], connected_device: Optional[Any] = None, selected_index: Optional[int] = None) -> Div:
+    """Generate the device connection UI"""
+    # Always create the base form structure
+    if connected_device:
+        return Div(
+            Form(
+                Select(
+                    # Show devices if we have them, otherwise show empty dropdown
+                    *[Option(
+                        device.name,
+                        value=str(i),
+                        selected=(i == selected_index),
+                        cls="p-2"
+                    ) for i, device in enumerate(devices)] if devices else [
+                        Option("No devices found - scan first", disabled=True, cls="p-2")
+                    ],
+                    name="device_index",
+                    id="device-select",
+                    cls="w-full p-2 border rounded mb-2"
+                ),
+                Button(
+                    "Disconnect",
+                    type="submit",
+                    cls="bg-red-500 text-white px-4 py-2 rounded w-48"
+                ),
+                id="connect-form",
+                name="connect-form",
+                enctype="multipart/form-data",
+                hx_post="/disconnect",
+                hx_target="#device-list"
+            ),
+            Div(
+                f"Connected to {connected_device.name}",
+                id="connection-status",
+                cls="text-green-500 font-bold mt-2"
+            ),
+            cls="mt-4"
+        )
+    else:
+        return Div(
+            Form(
+                Select(
+                    # Show devices if we have them, otherwise show empty dropdown
+                    *[Option(
+                        device.name,
+                        value=str(i),
+                        cls="p-2"
+                    ) for i, device in enumerate(devices)] if devices else [
+                        Option("No devices found - scan first", disabled=True, cls="p-2")
+                    ],
+                    name="device_index",
+                    id="device-select",
+                    cls="w-full p-2 border rounded mb-2"
+                ),
+                Button(
+                    "Connect",
+                    type="submit",
+                    cls="bg-green-500 text-white px-4 py-2 rounded w-48"
+                ),
+                id="connect-form",
+                name="connect-form",
+                enctype="multipart/form-data",
+                hx_post="/connect",
+                hx_target="#device-list"
+            ),
+            cls="mt-4"
+        )
+
+# Update the /scan endpoint to use the new helper
 @rt("/scan")
 async def post():
     """Handle device scanning"""
     logger.info("Starting device scan")
     try:
-        # Store the device instance in state to maintain found devices
         state.temp_sensor = await create_ble_device()
         found_devices = await safe_scan(state.temp_sensor)
         
-        if not found_devices:
-            logger.warning("No devices found during scan")
-            return Div("No devices found", cls="text-red-500")
-        
-        # Store found devices in state
+        # Even if no devices found, we'll still show the UI structure
         state.found_devices = found_devices
-        
         logger.info(f"Found {len(found_devices)} devices: {[device.name for device in found_devices]}")
         
-        # Create form with explicit form wrapper and proper HTMX attributes
-        return Div(
-            Form(
-                Select(
-                    *[Option(
-                        f"{device.name}",
-                        value=str(i),
-                        cls="p-2"
-                    ) for i, device in enumerate(found_devices)],
-                    name="device_index",
-                    cls="w-full p-2 border rounded mb-2",
-                    id="device-select"
-                ),
-                Button(
-                    "Connect",
-                    type="submit",
-                    cls="bg-blue-500 text-white px-4 py-2 rounded w-full"
-                ),
-                hx_post="/connect",
-                hx_target="#device-list",
-                id="connect-form"
-            ),
-            id="device-list",
-            cls="mt-4"
-        )
+        return device_connection_ui(found_devices)
         
     except Exception as e:
         logger.error(f"Error during device scan: {str(e)}", exc_info=True)
-        return Div(f"Error scanning: {str(e)}", cls="text-red-500")
+        # Return the UI structure with error state
+        return device_connection_ui([], error_message=str(e))
 
 async def safe_connect(device_to_connect: Any) -> Optional[Any]:
     """
@@ -643,11 +666,11 @@ async def safe_connect(device_to_connect: Any) -> Optional[Any]:
         return None
 
 
+# Update the /connect endpoint to use the new helper
 @rt("/connect")
 async def post(device_index: Optional[str] = None):
     """Handle device connection with proper cleanup"""
     logger.info(f"Connect endpoint called with device_index: {device_index}")
-    logger.debug(f"Current form data: device_index={device_index}")
     
     try:
         if device_index is None:
@@ -671,30 +694,10 @@ async def post(device_index: Optional[str] = None):
             logger.info(f"Successfully connected to device: {device.name}")
             await state.set_connected_device(connected_device, device_idx)
             
-            return Div(
-                Select(
-                    *[Option(
-                        f"{dev.name}",
-                        value=str(i),
-                        selected=(i == device_idx),
-                        cls="p-2"
-                    ) for i, dev in enumerate(state.found_devices)],
-                    name="device_index",
-                    cls="w-full p-2 border rounded mb-2",
-                    id="device-select"
-                ),
-                Button(
-                    "Disconnect",
-                    cls="bg-red-500 text-white px-4 py-2 rounded w-full",
-                    hx_post="/disconnect",
-                    hx_target="#device-list"
-                ),
-                Div(
-                    f"Connected to {device.name}",
-                    cls="text-green-500 font-bold mt-2",
-                    id="connection-status"
-                ),
-                id="device-list"
+            return device_connection_ui(
+                state.found_devices,
+                connected_device,
+                device_idx
             )
         else:
             logger.error(f"Failed to connect to device: {device.name}")
@@ -706,42 +709,14 @@ async def post(device_index: Optional[str] = None):
         logger.error(f"Error in connect endpoint: {str(e)}", exc_info=True)
         return Div(f"Error connecting: {str(e)}", cls="text-red-500")
 
-# Add new disconnect endpoint
+# Update the /disconnect endpoint to use the new helper
 @rt("/disconnect")
 async def post():
     """Handle device disconnection"""
     logger.info("Disconnecting device")
     try:
-        
         await state.disconnect_current_device()
-        
-        # Return the device selection form with Connect button
-        return Div(
-            Form(
-                Select(
-                    *[Option(
-                        f"{device.name}",
-                        value=str(i),
-                        cls="p-2"
-                    ) for i, device in enumerate(state.found_devices)],
-                    name="device_index",
-                    cls="w-full p-2 border rounded mb-2"
-                ),
-                Button(
-                    "Connect",  # Changed back to Connect button
-                    type="submit",
-                    cls="bg-blue-500 text-white px-4 py-2 rounded w-full"
-                ),
-                hx_post="/connect",
-                hx_target="#device-list"
-            ),
-            Div(
-                "Device disconnected",
-                cls="text-yellow-500 font-bold mt-2",
-                id="connection-status"
-            ),
-            id="device-list"
-        )
+        return device_connection_ui(state.found_devices)
     except Exception as e:
         logger.error(f"Error disconnecting device: {str(e)}", exc_info=True)
         return Div(f"Error disconnecting: {str(e)}", cls="text-red-500")
@@ -767,7 +742,7 @@ async def post():
             display = await update_display()
             return Div(
                 Div(
-                    display,
+                    Article(display),  # Wrap in single Article here
                     id="temperature-display",
                     hx_ext="sse",
                     sse_connect="/temperature-stream",
@@ -788,7 +763,7 @@ async def post():
             display = await update_display()
             return Div(
                 Div(
-                    display,
+                    Article(display),  # Wrap in single Article here
                     id="temperature-display"
                 ),
                 Button(
