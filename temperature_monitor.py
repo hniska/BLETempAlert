@@ -18,6 +18,8 @@ from database_manager import DatabaseManager
 from config_manager import DataRecordingConfig, ConfigManager, NtfyConfig  # Assuming this exists
 from notification_manager import NotificationManager
 
+from IPython.core.debugger import set_trace
+
 # Add at the start of the file after imports
 logging.basicConfig(
     level=logging.DEBUG,
@@ -195,6 +197,7 @@ class AppState:
         This method ensures thread-safe disconnection of the current temperature sensor
         by storing the reference before attempting to disconnect.
         """
+        
         async with self.lock:
             current_sensor = self.temp_sensor
             if current_sensor is not None:
@@ -224,20 +227,18 @@ class AppState:
 
     async def set_connected_device(self, device: Any, index: int) -> None:
         """Store connected device information"""
-        async with self.lock:
-            self.temp_sensor = device
-            self.connected_device_name = device.name
-            self.connected_device_index = index
+        self.temp_sensor = device
+        self.connected_device_name = device.name
+        self.connected_device_index = index
 
     async def clear_connected_device(self) -> None:
         """Clear connected device information"""
-        async with self.lock:
-            self.temp_sensor = None
-            self.connected_device_name = None
-            self.connected_device_index = None
+        self.temp_sensor = None
+        self.connected_device_name = None
+        self.connected_device_index = None
 
 
-# Create app state
+# Create app state  
 state = AppState()
 
 async def create_ble_device() -> Any:
@@ -270,7 +271,6 @@ async def get():
     device_list_content = None
     if state.found_devices:
         device_list_content = Div(
-            H3("Found Devices:", cls="font-bold mb-2"),
             Form(
                 Select(
                     *[Option(
@@ -583,7 +583,6 @@ async def post():
         
         # Create form with explicit form wrapper and proper HTMX attributes
         return Div(
-            H3("Found Devices:", cls="font-bold mb-2"),
             Form(
                 Select(
                     *[Option(
@@ -662,11 +661,6 @@ async def post(device_index: Optional[str] = None):
             
         device = state.found_devices[device_idx]
         logger.info(f"Attempting to connect to device: {device.name}")
-        
-        # Disconnect existing device first
-        #await state.disconnect_current_device()
-        #logger.debug("Disconnected existing device")
-        # Create new device instance for connection
         temp_sensor = await create_ble_device()
         logger.debug(f"Created new device instance: {temp_sensor}")
         
@@ -678,7 +672,6 @@ async def post(device_index: Optional[str] = None):
             await state.set_connected_device(connected_device, device_idx)
             
             return Div(
-                H3("Found Devices:", cls="font-bold mb-2"),
                 Select(
                     *[Option(
                         f"{dev.name}",
@@ -719,11 +712,11 @@ async def post():
     """Handle device disconnection"""
     logger.info("Disconnecting device")
     try:
+        
         await state.disconnect_current_device()
         
         # Return the device selection form with Connect button
         return Div(
-            H3("Found Devices:", cls="font-bold mb-2"),
             Form(
                 Select(
                     *[Option(
