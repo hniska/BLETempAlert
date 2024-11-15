@@ -10,7 +10,16 @@ from collections import deque
 from dataclasses import dataclass
 import argparse
 
+
+from fasthtml.common import (
+    Div, Button, Form, Label, Input, Select, Option, 
+    H3, P, Main, Section, Article, Script, Audio, 
+    Style,  # Added Style import
+    Titled
+)
+
 from fasthtml.common import *
+
 from asyncpascodevice import AsyncPASCODevice
 from starlette.responses import StreamingResponse
 from starlette.staticfiles import StaticFiles
@@ -89,10 +98,9 @@ def temp_monitor_ui(
     current_temp: Optional[float], 
     target_temp: Optional[float], 
     last_update: Optional[datetime],
-    error_message: Optional[str] = None,
-    notifications_enabled: bool = True
+    error_message: Optional[str] = None
 ) -> Div:
-    """Generate temperature monitor UI with data attributes for temperature values"""
+    """Generate temperature monitor UI with PicoCSS styling"""
     logger.debug(
         f"Creating UI with temps - Current: {current_temp}, Target: {target_temp}, "
         f"Last Update: {last_update}"
@@ -104,55 +112,40 @@ def temp_monitor_ui(
         "data-temp-alerted": "false"
     }
     
-    logger.debug(f"Setting data attributes: {data_attrs}")
-    
-    return Div(  # This div will have the data attributes
+    return Div(
+        # Error message section
         Div(
-            P(error_message, cls="text-red-500 font-bold"),
-            cls="mb-4"
+            P(error_message, role="alert"),
+            cls="error"
         ) if error_message else None,
+        
         Div(
-            H3("Current Temperature", cls="text-xl font-bold"),
+            H4("Current Temperature"),
             P(
                 f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
-                cls="text-6xl font-bold my-4"
+                style="font-size: 6rem; font-weight: bold;"
             ),
             P(
-                f"Last Update: {last_update.strftime('%Y-%m-%d %H:%M:%S')}" if last_update else "N/A",
-                cls="text-sm text-gray-600"
+                f"Last Update: {last_update.strftime('%Y-%m-%d %H:%M:%S')}" if last_update else "",
+                style="font-size: 0.875rem; color: var(--muted-color);"
             ),
-            cls="mb-6"
+            role="status",
+            cls="card",
+            **data_attrs
         ),
+        
+        # Target temperature section
         Div(
-            H3("Target Temperature", cls="text-xl font-bold"),
+            H3("Target Temperature"),
             P(f"{target_temp:.1f}°C" if target_temp is not None else "Not set"),
-            cls="mb-4"
+            cls="card"
         ),
-        Div(
-            H3("Notifications", cls="text-xl font-bold"),
-            Form(
-                Label(
-                    Input(
-                        type="checkbox",
-                        name="notifications_enabled",
-                        checked=notifications_enabled,
-                        cls="mr-2"
-                    ),
-                    "Enable Notifications",
-                    cls="flex items-center"
-                ),
-                hx_post="/toggle-notifications",
-                hx_trigger="change",
-                hx_swap="none",
-                cls="mb-4"
-            ),
-            cls="mt-4"
-        ),
-        cls="p-4 bg-gray-100 rounded-lg",
+        
+        cls="container",
         **data_attrs
     )
 
-# Create FastHTML app
+# Create FastHTML app with default PicoCSS and custom styles
 app, rt = fast_app()
 
 # Add static file handling
@@ -189,6 +182,10 @@ class AppState:
         logger.info("Initializing database manager")
         self.db_manager = DatabaseManager(self.config_manager.data_recording_config)
         self.current_run_id: Optional[int] = None
+        
+        # Add notifications state, initialized from config
+        self.notifications_enabled: bool = self.config_manager.ntfy_config.enabled
+        logger.info(f"Initial notification state: {self.notifications_enabled}")
 
     def add_task(self, task: asyncio.Task) -> None:
         """Track a new async task"""
@@ -268,15 +265,134 @@ async def safe_scan(device: Any) -> list:
         raise
 
 
+# Add this near the top with other constants
+BUTTON_STYLE = "width: 250px; height: 40px; line-height: 1; padding: 0;"
+
+def target_temp_form() -> Form:
+    """Generate target temperature form with PicoCSS styling"""
+    return Form(
+        Div(  # Flex container for input and button
+            Input(
+                type="number",
+                step="0.1",
+                name="target_temp",
+                placeholder="Enter target temperature",
+                style=BUTTON_STYLE  # Match button width/height
+            ),
+            Button(
+                "Set",
+                type="submit",
+                cls="primary",
+                style=BUTTON_STYLE
+            ),
+            style="display: flex; align-items: center; gap: 0.5rem; max-width: 520px;"
+        ),
+        hx_post="/set-target",
+        hx_target="#temperature-display"
+    )
+
+def monitoring_controls() -> Div:
+    """Generate monitoring control buttons with PicoCSS styling"""
+    return Div(
+        Button(
+            "Start Monitoring" if not state.monitoring else "Stop Monitoring",
+            id="toggle-monitoring",
+            cls="primary" if not state.monitoring else "secondary",
+            style=BUTTON_STYLE,
+            hx_post="/toggle-monitoring",
+            hx_target="#monitoring-button-container",
+            hx_swap="outerHTML"
+        ),
+        id="monitoring-button-container",
+        style="display: flex; justify-content: space-between; align-items: center;"
+    )
+
+
+def target_temp_form_old() -> Form:
+    """Generate target temperature form with PicoCSS styling"""
+    return Form(
+        Div(  # Group input and button in a div
+            Input(
+                type="number",
+                step="0.1",
+                name="target_temp",
+                placeholder="Enter target temperature"
+            ),
+            Button(
+                "Set",
+                type="submit",
+                cls="primary",  # Changed to outline for visual distinction
+                style="width: 150px;"  # Fixed width for consistency
+            ),
+            cls="grid",  # PicoCSS grid for form elements
+            style="--grid-spacing: 0.5rem; --grid-columns: auto 150px;"  # Fixed width column for button
+        ),
+        hx_post="/set-target",
+        hx_target="#temperature-display"
+    )
+
+def monitoring_controls_old() -> Div:
+    """Generate monitoring control buttons with PicoCSS styling"""
+    return Div(
+        Button(
+            "Start Monitoring",
+            id="toggle-monitoring",
+            cls="primary",
+            style="width: 150px;",  # Same fixed width as Set button
+            hx_post="/toggle-monitoring",
+            hx_target="#monitoring-container",
+            hx_swap="outerHTML"
+        ) if not state.monitoring else Button(
+            "Stop Monitoring",
+            id="toggle-monitoring",
+            cls="secondary",
+            style="width: 150px;",  # Same fixed width as Set button
+            hx_post="/toggle-monitoring",
+            hx_target="#monitoring-container",
+            hx_swap="outerHTML"
+        ),
+        id="monitoring-container",
+        style="display: flex; justify-content: flex-start;"
+    )
+
+# Add this new function for notification controls UI
+def notification_controls(notifications_enabled: bool) -> Div:
+    """Generate notification controls UI with PicoCSS styling
+    
+    Args:
+        notifications_enabled: Current state of notifications
+        
+    Returns:
+        Div: Container with notification controls
+    """
+    return Div(
+        H3("Notifications"),
+        Form(
+            Label(
+                Input(
+                    type="checkbox",
+                    name="notifications_enabled",
+                    checked=notifications_enabled,
+                    role="switch"  # PicoCSS switch role
+                ),
+                "Enable Notifications"
+            ),
+            hx_post="/toggle-notifications",
+            hx_trigger="change",
+            hx_swap="none"
+        ),
+        cls="card",  # PicoCSS card component
+        id="notification-controls"
+    )
+
 @rt("/")
 async def get():
     """Main page route"""
-    # Check if we have existing devices in state
     device_list_content = device_connection_ui(
         state.found_devices,
         state.temp_sensor,
         state.connected_device_index
-    ) if state.found_devices else device_connection_ui([], None, None)
+    )
 
     return Titled(
         "Temperature Monitor",
@@ -296,238 +412,148 @@ async def get():
             preload="auto"
         ),
         # Add alert dialog
-        Div(
-            Div(
+        Dialog(  # Using PicoCSS dialog instead of custom modal
+            Article(  # PicoCSS article for content grouping
+                H3("Temperature Alert!"),
+                P(id="alert-message"),
                 Div(
-                    H3("Temperature Alert!", cls="text-xl font-bold mb-4"),
-                    P(id="alert-message", cls="mb-4"),
-                    Div(
-                        Button(
-                            "Dismiss",
-                            id="dismiss-alert",
-                            cls="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
-                        ),
-                        Button(
-                            "Mute Alerts",
-                            id="mute-alerts",
-                            cls="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 ml-2"
-                        ),
-                        cls="flex justify-end"
+                    Button(
+                        "Dismiss",
+                        id="dismiss-alert",
+                        cls="primary",
+                        style=BUTTON_STYLE
                     ),
-                    cls="bg-white p-6 rounded-lg shadow-lg"
-                ),
-                cls="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50",
-                id="alert-dialog",
-                style="display: none"
+                    Button(
+                        "Mute Alerts",
+                        id="mute-alerts",
+                        cls="secondary",
+                        style=BUTTON_STYLE
+                    ),
+                    cls="grid",  # PicoCSS grid
+                    style="gap: 0.5rem;"  # Add gap between alert buttons
+                )
             ),
+            id="alert-dialog",
+            role="alertdialog"
         ),
         Main(
             Section(
+                device_list_content,
                 Div(
-                    Button(
-                        "Scan for Devices",
-                        cls="bg-blue-500 text-white px-4 py-2 rounded",
-                        hx_post="/scan",
-                        hx_target="#device-list"
-                    ),
+                    # Temperature display with SSE updates
                     Div(
-                        device_list_content,  # Show existing devices if available
-                        id="device-list",
-                    ),
-                    cls="mb-6"
-                ),
-                # Temperature monitor UI with SSE
-                Div(
-                    Div(
-                        temp_monitor_ui(state.current_temp, state.target_temp, state.last_update),
-                        id="temperature-display",
-                        cls="mb-6",
-                        sse_swap="message"  # Use "message" to process incoming data correctly
-                    ),
-                    Button(
-                        "Start Monitoring",
-                        id="toggle-monitoring",
-                        cls="bg-green-500 text-white px-4 py-2 rounded",
-                        hx_post="/toggle-monitoring",
-                        hx_target="#monitoring-container",
-                        hx_swap="outerHTML"
-                    ),
-                    id="monitoring-container",
-                    hx_ext="sse",  # Load the SSE extension for HTMX
-                    sse_connect="/temperature-stream",  # Connect to the SSE endpoint
-                ),
-                # Controls section
-                Div(
-                    Form(
-                        Label("Target Temperature:"),
-                        Input(
-                            type="number",
-                            step="0.1",
-                            name="target_temp",
-                            placeholder="Enter target temperature",
-                            cls="border p-2 rounded"
+                        Div(
+                            temp_monitor_ui(
+                                state.current_temp, 
+                                state.target_temp, 
+                                state.last_update,
+                                state.error_message
+                            ),
+                            id="temperature-display",
+                            cls="margin-bottom",
+                            sse_swap="message"
                         ),
-                        Button(
-                            "Set",
-                            type="submit",
-                            cls="bg-green-500 text-white px-4 py-2 rounded ml-2"
-                        ),
-                        hx_post="/set-target",
-                        hx_target="#temperature-display"
+                        hx_ext="sse",
+                        sse_connect="/temperature-stream",
                     ),
-                    cls="mb-6"
+                    # Other controls without SSE
+                    notification_controls(state.notifications_enabled),
+                    target_temp_form(),
+                    monitoring_controls(),
+                    cls="controls-container",
                 ),
-                cls="container mx-auto px-4 py-8"
+                cls="container"
             )
         ),
-        # Your existing Script and Style sections here...
+        # Add back the alert handling JavaScript
         Script("""
             document.addEventListener('DOMContentLoaded', function() {
                 let alertsMuted = false;
-                console.log('Alert system initialized');
+                const alertDialog = document.getElementById('alert-dialog');
                 
-                // Add the missing playAlert function
-                function playAlert(audioId, message) {
-                    console.log('Attempting to play alert:', { audioId, message });
-                    
-                    if (alertsMuted) {
-                        console.log('Alerts are muted, skipping playback');
-                        return;
-                    }
-                    
-                    const audio = document.getElementById(audioId);
-                    const alertDialog = document.getElementById('alert-dialog');
-                    const alertMessage = document.getElementById('alert-message');
-                    
-                    console.log('Alert elements:', {
-                        audioFound: !!audio,
-                        dialogFound: !!alertDialog,
-                        messageFound: !!alertMessage
-                    });
-                    
-                    if (audio && alertDialog && alertMessage) {
-                        audio.play().catch(error => {
-                            console.warn('Audio playback failed:', error);
-                            // Visual fallback
-                            document.body.classList.add('alert-flash');
-                            setTimeout(() => document.body.classList.remove('alert-flash'), 1000);
-                        });
-                        
-                        alertMessage.textContent = message;
-                        alertDialog.style.display = 'flex';
-                        console.log('Alert displayed successfully');
-                    } else {
-                        console.error('Missing alert elements');
-                    }
-                }
-
-                // Add the missing stopAllAlerts function
-                function stopAllAlerts() {
-                    console.log('Stopping all alerts');
-                    const alertDialog = document.getElementById('alert-dialog');
-                    document.querySelectorAll('audio').forEach(audio => {
-                        audio.pause();
-                        audio.currentTime = 0;
-                    });
-                    if (alertDialog) {
-                        alertDialog.style.display = 'none';
-                    }
-                }
-
-                // Main temperature check logic
                 function checkTemperature(display) {
                     if (!display) {
-                        console.error('No display element provided');
+                        console.log('No display element provided');
                         return;
                     }
                     
-                    // Find the div with the data attributes inside the display
-                    const tempDiv = display.querySelector('div[data-current-temp]');
+                    const tempDiv = display.querySelector('.card[role="status"]');  // Updated selector for PicoCSS
                     if (!tempDiv) {
-                        console.error('Temperature div not found in:', display.innerHTML);
+                        console.log('Temperature div not found');
                         return;
                     }
-                    
-                    console.log('Found temperature div:', tempDiv);
                     
                     const currentTemp = parseFloat(tempDiv.getAttribute('data-current-temp'));
                     const targetTemp = parseFloat(tempDiv.getAttribute('data-target-temp'));
                     const hasAlerted = tempDiv.getAttribute('data-temp-alerted') === 'true';
                     
-                    console.log('Temperature check:', {
-                        currentTemp,
-                        targetTemp,
-                        hasAlerted,
-                        rawCurrentTemp: tempDiv.getAttribute('data-current-temp'),
-                        rawTargetTemp: tempDiv.getAttribute('data-target-temp'),
-                    });
+                    console.log('Checking temperature:', { currentTemp, targetTemp, hasAlerted });
                     
                     if (isNaN(currentTemp) || isNaN(targetTemp) || alertsMuted) {
-                        console.log('Alert check skipped:', {
-                            noCurrentTemp: isNaN(currentTemp),
-                            noTarget: isNaN(targetTemp),
-                            alertsMuted
-                        });
                         return;
                     }
                     
                     const tempDiff = Math.abs(currentTemp - targetTemp);
-                    console.log('Temperature difference:', tempDiff);
                     
                     if (!hasAlerted) {
                         if (tempDiff <= 0.5) {
-                            console.log('Target temperature reached! Playing alert');
                             playAlert('temp-alert', `Target temperature reached! Current: ${currentTemp.toFixed(1)}°C`);
                             tempDiv.setAttribute('data-temp-alerted', 'true');
                         } else if (tempDiff <= 2.0) {
-                            console.log('Approaching target! Playing warning');
                             playAlert('temp-warning', `Approaching target temperature! Current: ${currentTemp.toFixed(1)}°C`);
                             tempDiv.setAttribute('data-temp-alerted', 'true');
                         }
                     } else if (tempDiff > 2.0) {
-                        console.log('Resetting alert flag - temperature moved away from target');
                         tempDiv.setAttribute('data-temp-alerted', 'false');
                     }
+                }
+
+                function playAlert(audioId, message) {
+                    if (alertsMuted) return;
+                    
+                    const audio = document.getElementById(audioId);
+                    const alertMessage = document.getElementById('alert-message');
+                    
+                    if (audio && alertDialog && alertMessage) {
+                        audio.play().catch(error => console.warn('Audio playback failed:', error));
+                        alertMessage.textContent = message;
+                        alertDialog.showModal();
+                    }
+                }
+
+                function stopAllAlerts() {
+                    document.querySelectorAll('audio').forEach(audio => {
+                        audio.pause();
+                        audio.currentTime = 0;
+                    });
+                    alertDialog.close();
                 }
                 
                 // Handle SSE messages
                 document.body.addEventListener('htmx:sseMessage', function(event) {
-                    console.log('SSE Message received:', event.detail);
-                    
-                    // Parse the HTML string into a DOM element
+                    console.log('Received SSE message:', event.detail);
                     const parser = new DOMParser();
                     const doc = parser.parseFromString(event.detail.data, 'text/html');
-                    const newDisplay = doc.querySelector('div[data-current-temp]');
-                    
-                    if (newDisplay) {
-                        console.log('Parsed new display:', newDisplay);
-                        checkTemperature(doc);
-                    } else {
-                        console.error('Could not find temperature data in SSE message');
-                    }
+                    checkTemperature(doc);
                 });
                 
-                // Also check after HTMX swaps
+                // Check after HTMX swaps
                 document.body.addEventListener('htmx:afterSwap', function(evt) {
-                    console.log('htmx:afterSwap event fired', evt.detail);
+                    console.log('HTMX swap occurred');
                     checkTemperature(document);
                 });
                 
-                // Get element references
+                // Handle alert controls
                 const dismissButton = document.getElementById('dismiss-alert');
                 const muteButton = document.getElementById('mute-alerts');
                 
                 if (dismissButton) {
-                    dismissButton.addEventListener('click', function() {
-                        console.log('Alert dismissed by user');
-                        stopAllAlerts();
-                    });
+                    dismissButton.addEventListener('click', stopAllAlerts);
                 }
                 
                 if (muteButton) {
                     muteButton.addEventListener('click', function() {
                         alertsMuted = !alertsMuted;
-                        console.log('Alerts muted:', alertsMuted);
                         this.textContent = alertsMuted ? 'Unmute Alerts' : 'Mute Alerts';
                         stopAllAlerts();
                     });
@@ -536,7 +562,6 @@ async def get():
                 // Add keyboard shortcut to dismiss alert
                 document.addEventListener('keydown', function(e) {
                     if (e.key === 'Escape') {
-                        console.log('Alert dismissed with Escape key');
                         stopAllAlerts();
                     }
                 });
@@ -547,72 +572,75 @@ async def get():
 
 # Add this helper function near the top with other UI functions
 def device_connection_ui(devices: List[Any], connected_device: Optional[Any] = None, selected_index: Optional[int] = None) -> Div:
-    """Generate the device connection UI"""
-    # Always create the base form structure
+    """Generate the device connection UI with consistent styling"""
+    # Common flexbox styling - add align-items: stretch to ensure consistent heights
+    flex_style = "display: flex; align-items: stretch; gap: 0.5rem;"
+    
+    # Create the scan button - add height and padding to match form elements
+    scan_button = Button(
+        "Scan for Devices",
+        cls="primary",
+        style=BUTTON_STYLE,
+        hx_post="/scan",
+        hx_target="#device-connection-container"
+    )
+    
+    # Common select element for both connected and disconnected states
+    device_select = Select(
+        *[Option(
+            device.name,
+            value=str(i),
+            selected=(i == selected_index)
+        ) for i, device in enumerate(devices)] if devices else [
+            Option("No devices found - scan first", disabled=True)
+        ],
+        name="device_index",
+        id="device-select",
+        style=BUTTON_STYLE
+    )
+
+    # Create form based on connection state
+    connection_form = Form(
+        device_select,
+        Button(
+            "Disconnect" if connected_device else "Connect",
+            type="submit",
+            cls="secondary" if connected_device else "primary",
+            style=BUTTON_STYLE
+        ),
+        id="connect-form",
+        name="connect-form",
+        enctype="multipart/form-data",
+        hx_post="/disconnect" if connected_device else "/connect",
+        hx_target="#device-connection-container",
+        style=flex_style
+    )
+
+    # Create the main controls container with scan button and form
+    controls_container = Div(
+        scan_button,
+        connection_form,
+        style=flex_style
+    )
+
+    # Build the complete UI
+    components = [controls_container]
+
+    # Add connection status if device is connected
     if connected_device:
-        return Div(
-            Form(
-                Select(
-                    # Show devices if we have them, otherwise show empty dropdown
-                    *[Option(
-                        device.name,
-                        value=str(i),
-                        selected=(i == selected_index),
-                        cls="p-2"
-                    ) for i, device in enumerate(devices)] if devices else [
-                        Option("No devices found - scan first", disabled=True, cls="p-2")
-                    ],
-                    name="device_index",
-                    id="device-select",
-                    cls="w-full p-2 border rounded mb-2"
-                ),
-                Button(
-                    "Disconnect",
-                    type="submit",
-                    cls="bg-red-500 text-white px-4 py-2 rounded w-48"
-                ),
-                id="connect-form",
-                name="connect-form",
-                enctype="multipart/form-data",
-                hx_post="/disconnect",
-                hx_target="#device-list"
-            ),
+        components.append(
             Div(
                 f"Connected to {connected_device.name}",
                 id="connection-status",
-                cls="text-green-500 font-bold mt-2"
-            ),
-            cls="mt-4"
+                cls="text-success margin-top"
+            )
         )
-    else:
-        return Div(
-            Form(
-                Select(
-                    # Show devices if we have them, otherwise show empty dropdown
-                    *[Option(
-                        device.name,
-                        value=str(i),
-                        cls="p-2"
-                    ) for i, device in enumerate(devices)] if devices else [
-                        Option("No devices found - scan first", disabled=True, cls="p-2")
-                    ],
-                    name="device_index",
-                    id="device-select",
-                    cls="w-full p-2 border rounded mb-2"
-                ),
-                Button(
-                    "Connect",
-                    type="submit",
-                    cls="bg-green-500 text-white px-4 py-2 rounded w-48"
-                ),
-                id="connect-form",
-                name="connect-form",
-                enctype="multipart/form-data",
-                hx_post="/connect",
-                hx_target="#device-list"
-            ),
-            cls="mt-4"
-        )
+
+    return Div(
+        *components,
+        id="device-connection-container",
+        cls="margin-bottom"
+    )
 
 # Update the /scan endpoint to use the new helper
 @rt("/scan")
@@ -727,7 +755,9 @@ async def post(target_temp: float):
     """Handle setting target temperature"""
     logger.info(f"Setting target temperature to {target_temp}°C")
     state.target_temp = target_temp
-    return temp_monitor_ui(state.current_temp, state.target_temp, state.last_update)
+    return Article(
+        temp_monitor_ui(state.current_temp, state.target_temp, state.last_update)
+    )
 
 
 @rt("/toggle-monitoring")
@@ -736,46 +766,13 @@ async def post():
     async with state.lock:
         if not state.monitoring:
             state.monitoring = True
-            # Start the monitoring task
             monitoring_task = asyncio.create_task(monitor_temperature())
-            state.add_task(monitoring_task)  # Track the task
-            display = await update_display()
-            return Div(
-                Div(
-                    Article(display),  # Wrap in single Article here
-                    id="temperature-display",
-                    hx_ext="sse",
-                    sse_connect="/temperature-stream",
-                    sse_swap="message"
-                ),
-                Button(
-                    "Stop Monitoring",
-                    id="toggle-monitoring",
-                    cls="bg-red-500 text-white px-4 py-2 rounded",
-                    hx_post="/toggle-monitoring",
-                    hx_target="#monitoring-container",
-                    hx_swap="outerHTML"
-                ),
-                id="monitoring-container"
-            )
+            state.add_task(monitoring_task)
         else:
             state.monitoring = False
-            display = await update_display()
-            return Div(
-                Div(
-                    Article(display),  # Wrap in single Article here
-                    id="temperature-display"
-                ),
-                Button(
-                    "Start Monitoring",
-                    id="toggle-monitoring",
-                    cls="bg-green-500 text-white px-4 py-2 rounded",
-                    hx_post="/toggle-monitoring",
-                    hx_target="#monitoring-container",
-                    hx_swap="outerHTML"
-                ),
-                id="monitoring-container"
-            )
+            
+        # Return just the monitoring controls
+        return monitoring_controls()
 
 
 
@@ -819,10 +816,10 @@ async def monitor_temperature():
                         temperature
                     )
                     
-                    # Handle notifications if enabled
-                    if state.config_manager.ntfy_config.enabled and state.target_temp is not None:
+                    # Handle notifications if enabled - use state instead of config
+                    if state.notifications_enabled and state.target_temp is not None:
                         temp_diff = abs(temperature - state.target_temp)
-                        logger.info(f"Checking notifications - enabled: {state.config_manager.ntfy_config.enabled}, "
+                        logger.info(f"Checking notifications - enabled: {state.notifications_enabled}, "
                                     f"temp_diff: {temp_diff}, target: {state.target_temp}, "
                                     f"last_notification_temp: {last_notification_temp}")
                         
@@ -909,8 +906,7 @@ async def update_display():
         state.current_temp, 
         state.target_temp, 
         state.last_update,
-        state.error_message,
-        state.config_manager.ntfy_config.enabled
+        state.error_message
     )
     return display_html
 
@@ -965,11 +961,8 @@ async def get():
                     target_temp = state.target_temp
                     last_update = state.last_update
                     error_msg = state.error_message
-                logger.info(f"Current temp: {current_temp}°C {last_update} {error_msg}")
                 
-                # if current_temp != last_temp:
-                last_temp = current_temp
-                logger.debug(f"Temperature changed to: {current_temp}°C")
+                logger.info(f"Current temp: {current_temp}°C {last_update} {error_msg}")
                 
                 # Generate the updated display HTML
                 display = temp_monitor_ui(
@@ -981,16 +974,8 @@ async def get():
                 
                 # Convert the display to HTML FT component
                 html_content = Article(display)
-
-                # Log the HTML content for debugging
-                logger.debug(f"Generated HTML content: {html_content}")
                 
-                # Send the HTML content as SSE message
                 yield sse_message(html_content)
-                # else:
-                #     # Send heartbeat to keep connection alive
-                #     yield ":\n\n"
-                    
                 await asyncio.sleep(2)
                 
             except asyncio.CancelledError:
@@ -1120,11 +1105,12 @@ async def post(notifications_enabled: Optional[str] = None):
     # Convert string form value to boolean
     enabled = notifications_enabled == "on"
     logger.info(f"Toggling notifications: {enabled} (raw value: {notifications_enabled})")
-    logger.info(f"Current ntfy config: {state.config_manager.ntfy_config}")
     
     try:
+        # Update both state and config
+        state.notifications_enabled = enabled
         state.config_manager.update_ntfy_config(enabled=enabled)
-        logger.info(f"Updated ntfy config: {state.config_manager.ntfy_config}")
+        logger.info(f"Updated notification state: {state.notifications_enabled}")
         return ""  # Empty response as we're using hx-swap="none"
     except Exception as e:
         logger.error(f"Error toggling notifications: {e}", exc_info=True)
