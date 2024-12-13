@@ -841,7 +841,7 @@ async def post(session=None):
     """Handle toggling monitoring state"""
     async with state.lock:
         if not state.monitoring:
-            if state.temp_sensor is None:
+            if state.connected_device_name is None:  # Check for actual connection
                 add_toast(session, "Cannot start monitoring: No device connected", "error")
                 return monitoring_controls()
                 
@@ -853,7 +853,6 @@ async def post(session=None):
             state.monitoring = False
             add_toast(session, "Monitoring stopped", "info")
             
-        # Return just the monitoring controls
         return monitoring_controls()
 
 

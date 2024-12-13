@@ -1,18 +1,24 @@
 # Temperature Alarm
 
-This application monitors the temperature from a PASCO BLE sensor and triggers an alarm when the temperature reaches a user-defined target. It features a Textual-based user interface (TUI) for easy interaction and a graphical display of the temperature data.
+A Python application that monitors temperature from PASCO BLE sensors and triggers alerts when target temperatures are reached. Features a web-based interface with real-time temperature display and multiple notification channels.
 
 ## Installation
 
-1. **Install Python:** Ensure you have Python 3.11 or later installed.
+1. **Python Requirements:**
+   - Python 3.11 or later
+   - Required packages:
+     ```bash
+     pip install -r requirements.txt
+     ```
 
-2. **Install Required Packages:**
+2. **Directory Setup:**
+   Create these directories for application data and logs:
    ```bash
-   pip install -r requirements.txt
+   mkdir -p data logs
    ```
 
-3. **Configure Notifications:**
-   Create a `config/config.toml` file with your settings:
+3. **Configuration:**
+   Create `config/config.toml` with your settings:
    ```toml
    [ntfy]
    enabled = true
@@ -29,141 +35,107 @@ This application monitors the temperature from a PASCO BLE sensor and triggers a
    [data_recording]
    enabled = true
    path = "data/temperature_logs.db"
+
+   [logging]
+   level = "INFO"
+   file = "logs/temperature_alarm.log"
    ```
 
 ## Running the Application
 
-1. **Connect the PASCO BLE Sensor:** Make sure your PASCO BLE sensor is powered on and within range of your computer.
+1. **Connect PASCO Sensor:** Ensure your PASCO BLE sensor is powered on and within range.
 
-2. **Run the Application:**
+2. **Start the Application:**
    ```bash
-   python main.py
+   python temperature_monitor.py
    ```
 
-## Usage
-
-1. **Scan for Devices:** Click the "Scan for Devices" button to discover available PASCO BLE sensors.
-
-2. **Select a Device:** Choose the desired sensor from the dropdown list.
-
-3. **Set Target Temperature:** Enter the target temperature in the input field.
-
-4. **Start Monitoring:** Click the "Start Monitoring" button to begin monitoring the temperature.
-
-5. **Stop Monitoring:** Click the "Stop Monitoring" button to pause monitoring.
-
-6. **Exit:** Click the "Exit" button to shut down the application.
+   For testing without a physical sensor:
+   ```bash
+   python temperature_monitor.py --test-mode
+   ```
 
 ## Features
 
-- **Textual User Interface (TUI):** Provides a user-friendly interface for interacting with the application.
-- **Temperature Monitoring:** Continuously monitors the temperature from the selected PASCO BLE sensor.
-- **Target Temperature Alarm:** Triggers an alarm when the temperature reaches the set target.
-- **Graphical Display:** Shows a real-time graph of the temperature data.
-- **Audio Notifications:** Plays text-to-speech announcements of temperature changes and alarm events.
-- **Push Notifications:** Sends notifications via ntfy when temperature targets are reached.
-- **Data Recording:** Configurable temperature data recording to SQLite database
+- **Automated Device Connection:** Automatically discovers and connects to PASCO BLE sensors
+- **Real-time Web Interface:**
+  - Live temperature display
+  - Historical temperature graph
+  - Target temperature controls
+  - Maximizable temperature display
+- **Multi-channel Notifications:**
+  - Push notifications via ntfy
+  - Database logging of temperature data
+  - Visual and audio alerts in web interface
+- **Configurable Settings:**
+  - Notification preferences
+  - Data logging options
+  - Display customization
 
-## Screenshot
+## Web Interface Usage
 
-![Temperature Alarm Interface](screenshot.png)
-*The Temperature Alarm application interface showing the temperature graph and controls*
+1. **Device Connection:** The application automatically scans for and connects to available PASCO sensors.
 
-## Notifications
+2. **Set Target Temperature:** Enter your desired target temperature in the input field.
 
-The application uses [ntfy](https://ntfy.sh) for push notifications. When the target temperature is reached, you'll receive:
-- Mobile/desktop notifications through the ntfy service
-- Customizable notification priority and tags
-- Optional authentication for private ntfy topics
-- Real-time temperature updates with configurable settings
+3. **Monitor Temperature:**
+   - View current temperature in real-time
+   - Track temperature history in the graph
+   - Receive alerts when:
+     - Target temperature is reached (±0.5°C)
+     - Approaching target (within 2.0°C)
+     - Temperature exceeds target by more than 2.0°C
 
-## Notes
+4. **Customize Display:**
+   - Toggle temperature display size
+   - Enable/disable notifications
+   - View system status and error messages
 
-- The application requires a PASCO BLE sensor to function.
-- The `config/config.toml` file contains notification settings.
+## Mobile Notifications
 
-#### Configuration Details:
+1. **Install ntfy app:**
+   - [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)
+   - [iOS](https://apps.apple.com/us/app/ntfy/id1625396347)
 
-[ntfy]
-- **enabled**: Set to `true` to enable notifications, `false` to disable
-- **server**: 
-  - Default is "https://ntfy.sh"
-  - Can be set to your self-hosted ntfy server
-  - Must include the protocol (http:// or https://)
+2. **Subscribe to Updates:**
+   - Add subscription in ntfy app
+   - Enter: `https://ntfy.sh/your-topic-name`
+   - Add authentication if configured
 
-- **topic**: 
-  - Your notification topic (default: "your-topic-name")
-  - Keep this private to prevent unauthorized notifications
-  - Used in the URL: `{server}/{topic}`
+## Configuration Options
 
-- **username/password**:
-  - Optional authentication for private topics
-  - Leave empty for public topics
-  - Both must be set if authentication is needed
+### Notifications [ntfy]
+- `enabled`: Enable/disable push notifications
+- `server`: ntfy server URL (default: "https://ntfy.sh")
+- `topic`: Your notification topic
+- `username/password`: Optional authentication
+- `priority`: Notification importance ("default", "low", "high", "urgent")
+- `tags`: Emoji tags for notifications
 
-- **priority**: 
-  - Set to "high" by default
-  - Controls notification importance
-  - Other options: "default", "low", "urgent"
+### Data Recording [data_recording]
+- `enabled`: Enable/disable temperature logging
+- `path`: SQLite database location
 
-- **tags**: 
-  - List of emoji tags shown in notifications
-  - Currently configured for: 🌡️ (thermometer)
-  - Displayed as icons in mobile notifications
+### Logging [logging]
+- `level`: Log level ("DEBUG", "INFO", "WARNING", "ERROR")
+- `file`: Log file location
 
-[voice]
-- **enabled**: Set to `true` to enable voice features
+## Development
 
-[data_recording]
-- **enabled**: Set to `true` to enable data logging
-- **path**: Specifies the SQLite database location (default: "data/temperature_logs.db")
-## Mobile Device Setup
-
-### Subscribe to Notifications
-
-1. **Install the Official App:**
-   - **Android:** 
-     - [Google Play Store](https://play.google.com/store/apps/details?id=io.heckel.ntfy)
-     - [F-Droid](https://f-droid.org/en/packages/io.heckel.ntfy/) (Firebase-free version)
-   - **iOS:** 
-     - [App Store](https://apps.apple.com/us/app/ntfy/id1625396347)
-
-2. **Subscribe to Your Topic:**
-   - Open the ntfy app or PWA
-   - Add a new subscription
-   - Enter your topic URL: `https://ntfy.sh/your-topic-name` or just `your-topic-name` if using ntfy.sh
-   - If using authentication, enter your username and password
-
-### Testing the Connection
-
-1. Send a test notification:
-   ```bash
-   curl -d "Test notification" ntfy.sh/your-topic-name
-   ```
-
-2. You should receive the notification on your mobile device immediately.
-
-### Security Considerations
-
-- Keep your topic name private to prevent unauthorized notifications
-- Use authentication for sensitive topics
-- Consider using a self-hosted ntfy server for additional security
-- Topic names are case-sensitive and should be unique
+- **Test Mode:** Use `--test-mode` flag for development without a physical sensor
+- **Logging:** Check `logs/temperature_alarm.log` for detailed operation logs
+- **Database:** Temperature data stored in SQLite at configured location
 
 ## Contributing
 
-Contributions are welcome! Please feel free to open issues or submit pull requests.
-
-## Contributors
-
-- [@Håkan Niska](https://github.com/hniska)
+Contributions welcome! Please feel free to submit issues or pull requests.
 
 ## License
 
-This project is licensed under the MIT License.
+MIT License
 
 ## Acknowledgments
 
-- [ntfy](https://ntfy.sh) - A simple pub-sub notification service that powers our push notifications. Thank you to [@binwiederhier](https://github.com/binwiederhier) for creating this excellent open-source tool.
-  - [Documentation](https://docs.ntfy.sh/)
-  - [GitHub Repository](https://github.com/binwiederhier/ntfy)
+- [ntfy](https://ntfy.sh) - Push notification service
+- [PASCO](https://www.pasco.com) - BLE sensor hardware
+- [FastHTML](https://github.com/byteface/fasthtml) - Web interface framework
