@@ -15,7 +15,9 @@ from fasthtml.common import (
     Div, Button, Form, Label, Input, Select, Option, 
     H3, P, Main, Section, Article, Script, Audio, 
     Style,  # Added Style import
-    Titled
+    Titled,
+    setup_toasts,  # Add these
+    add_toast,     # toast-related
 )
 
 from fasthtml.common import *
@@ -112,6 +114,11 @@ def temp_monitor_ui(
         "data-temp-alerted": "false"
     }
     
+    temp_font_size = (
+        state.config_manager.display_config.maximized_font_size 
+        if state.maximized else "6rem"
+    )
+    
     return Div(
         # Error message section
         Div(
@@ -123,11 +130,11 @@ def temp_monitor_ui(
             H4("Current Temperature"),
             P(
                 f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
-                style="font-size: 6rem; font-weight: bold;"
+                style=f"font-size: {temp_font_size}; font-weight: bold; margin: 0 0 0 0;"
             ),
             P(
                 f"Last Update: {last_update.strftime('%Y-%m-%d %H:%M:%S')}" if last_update else "",
-                style="font-size: 0.875rem; color: var(--muted-color);"
+                style="font-size: 0.875rem; color: var(--muted-color); margin: 0 0 0 0;"
             ),
             role="status",
             cls="card",
@@ -136,7 +143,7 @@ def temp_monitor_ui(
         
         # Target temperature section
         Div(
-            H3("Target Temperature"),
+            H4("Target Temperature"),
             P(f"{target_temp:.1f}°C" if target_temp is not None else "Not set"),
             cls="card"
         ),
@@ -145,8 +152,27 @@ def temp_monitor_ui(
         **data_attrs
     )
 
+def maximize_controls() -> Form:
+    """Generate maximize checkbox control"""
+    return Form(
+        Label(
+            Input(
+                type="checkbox",
+                name="maximized",
+                role="switch",
+                hx_post="/toggle-maximize",
+                hx_target="#temperature-display"
+            ),
+            "Maximize Temperature Display"
+        ),
+        cls="card"
+    )
+
 # Create FastHTML app with default PicoCSS and custom styles
 app, rt = fast_app()
+
+# Initialize toasts
+setup_toasts(app)
 
 # Add static file handling
 app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -186,6 +212,7 @@ class AppState:
         # Add notifications state, initialized from config
         self.notifications_enabled: bool = self.config_manager.ntfy_config.enabled
         logger.info(f"Initial notification state: {self.notifications_enabled}")
+        self.maximized: bool = False
 
     def add_task(self, task: asyncio.Task) -> None:
         """Track a new async task"""
@@ -386,7 +413,7 @@ def notification_controls(notifications_enabled: bool) -> Div:
     )
 
 @rt("/")
-async def get():
+async def get(session):
     """Main page route"""
     device_list_content = device_connection_ui(
         state.found_devices,
@@ -396,6 +423,47 @@ async def get():
 
     return Titled(
         "Temperature Monitor",
+        Style("""
+            .fh-toast-container {
+                position: fixed !important;
+                top: auto !important;
+                bottom: 1rem !important;
+                left: 1rem !important;
+                right: auto !important;
+                transform: none !important;
+                z-index: 1000;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                width: auto;
+                pointer-events: none;
+            }
+            .fh-toast {
+                background: var(--card-background-color);
+                color: var(--card-text-color);
+                padding: 1rem;
+                border-radius: var(--border-radius);
+                margin-bottom: 0.5rem;
+                max-width: 300px;
+                width: auto;
+                text-align: left;
+                box-shadow: var(--card-box-shadow);
+                pointer-events: auto;
+                border: 1px solid;
+            }
+            .fh-toast-info { 
+                border-color: var(--primary); 
+            }
+            .fh-toast-success { 
+                border-color: var(--form-element-valid-border-color); 
+            }
+            .fh-toast-warning { 
+                border-color: var(--form-element-invalid-border-color); 
+            }
+            .fh-toast-error { 
+                border-color: var(--form-element-invalid-border-color);
+            }
+        """),
         Script(src="https://unpkg.com/htmx.org@1.9.6"),
         Script(src="https://unpkg.com/htmx-ext-sse@2.2.1/sse.js"),
         # Add audio elements with different alert types
@@ -442,12 +510,14 @@ async def get():
                 Div(
                     # Temperature display with SSE updates
                     Div(
-                        Div(
-                            temp_monitor_ui(
-                                state.current_temp, 
-                                state.target_temp, 
-                                state.last_update,
-                                state.error_message
+                        Div( 
+                            Article(  # Wrap the UI in Article to match SSE updates
+                                temp_monitor_ui(
+                                    state.current_temp,
+                                    state.target_temp,
+                                    state.last_update,
+                                    state.error_message
+                                )
                             ),
                             id="temperature-display",
                             cls="margin-bottom",
@@ -456,7 +526,8 @@ async def get():
                         hx_ext="sse",
                         sse_connect="/temperature-stream",
                     ),
-                    # Other controls without SSE
+                    # Add maximize control before notifications
+                    maximize_controls(),
                     notification_controls(state.notifications_enabled),
                     target_temp_form(),
                     monitoring_controls(),
@@ -623,28 +694,16 @@ def device_connection_ui(devices: List[Any], connected_device: Optional[Any] = N
         style=flex_style
     )
 
-    # Build the complete UI
-    components = [controls_container]
-
-    # Add connection status if device is connected
-    if connected_device:
-        components.append(
-            Div(
-                f"Connected to {connected_device.name}",
-                id="connection-status",
-                cls="text-success margin-top"
-            )
-        )
-
+    # Return just the controls container without the connection status
     return Div(
-        *components,
+        controls_container,
         id="device-connection-container",
         cls="margin-bottom"
     )
 
-# Update the /scan endpoint to use the new helper
+# Update the /scan endpoint to include toast
 @rt("/scan")
-async def post():
+async def post(session=None):
     """Handle device scanning"""
     logger.info("Starting device scan")
     try:
@@ -655,12 +714,19 @@ async def post():
         state.found_devices = found_devices
         logger.info(f"Found {len(found_devices)} devices: {[device.name for device in found_devices]}")
         
+        # Add toast for scan results
+        if found_devices:
+            add_toast(session, f"Found {len(found_devices)} devices", "success")
+        else:
+            add_toast(session, "No devices found", "warning")
+            
         return device_connection_ui(found_devices)
         
     except Exception as e:
-        logger.error(f"Error during device scan: {str(e)}", exc_info=True)
-        # Return the UI structure with error state
-        return device_connection_ui([], error_message=str(e))
+        error_msg = f"Error during device scan: {str(e)}"
+        logger.error(error_msg, exc_info=True)
+        add_toast(session, error_msg, "error")
+        return device_connection_ui([])
 
 async def safe_connect(device_to_connect: Any) -> Optional[Any]:
     """
@@ -696,19 +762,23 @@ async def safe_connect(device_to_connect: Any) -> Optional[Any]:
 
 # Update the /connect endpoint to use the new helper
 @rt("/connect")
-async def post(device_index: Optional[str] = None):
+async def post(device_index: Optional[str] = None, session=None):
     """Handle device connection with proper cleanup"""
     logger.info(f"Connect endpoint called with device_index: {device_index}")
     
     try:
         if device_index is None:
-            logger.warning("No device_index provided")
-            return Div("No device selected", cls="text-red-500")
+            msg = "No device selected"
+            logger.warning(msg)
+            add_toast(session, msg, "warning")
+            return device_connection_ui(state.found_devices)
             
         device_idx = int(device_index)
         if device_idx >= len(state.found_devices):
-            logger.error(f"Invalid device index: {device_idx}")
-            return Div("Invalid device selected", cls="text-red-500")
+            msg = f"Invalid device index: {device_idx}"
+            logger.error(msg)
+            add_toast(session, msg, "error")
+            return device_connection_ui(state.found_devices)
             
         device = state.found_devices[device_idx]
         logger.info(f"Attempting to connect to device: {device.name}")
@@ -721,33 +791,39 @@ async def post(device_index: Optional[str] = None):
         if connected_device:
             logger.info(f"Successfully connected to device: {device.name}")
             await state.set_connected_device(connected_device, device_idx)
-            
+            add_toast(session, f"Connected to {device.name}", "success")
             return device_connection_ui(
                 state.found_devices,
                 connected_device,
                 device_idx
             )
         else:
-            logger.error(f"Failed to connect to device: {device.name}")
-            return Div(
-                "Failed to connect to device", 
-                cls="text-red-500"
-            )
+            msg = f"Failed to connect to device: {device.name}"
+            logger.error(msg)
+            add_toast(session, msg, "error")
+            return device_connection_ui(state.found_devices)
+            
     except Exception as e:
-        logger.error(f"Error in connect endpoint: {str(e)}", exc_info=True)
-        return Div(f"Error connecting: {str(e)}", cls="text-red-500")
+        error_msg = f"Error connecting: {str(e)}"
+        logger.error(error_msg, exc_info=True)
+        add_toast(session, error_msg, "error")
+        return device_connection_ui(state.found_devices)
 
-# Update the /disconnect endpoint to use the new helper
+# Fix the disconnect endpoint
 @rt("/disconnect")
-async def post():
+async def post(session=None):
     """Handle device disconnection"""
     logger.info("Disconnecting device")
     try:
         await state.disconnect_current_device()
+        logger.info("Device disconnected successfully")
+        add_toast(session, "Device disconnected", "info")
         return device_connection_ui(state.found_devices)
     except Exception as e:
-        logger.error(f"Error disconnecting device: {str(e)}", exc_info=True)
-        return Div(f"Error disconnecting: {str(e)}", cls="text-red-500")
+        error_msg = f"Error disconnecting device: {str(e)}"
+        logger.error(error_msg, exc_info=True)
+        add_toast(session, error_msg, "error")
+        return device_connection_ui(state.found_devices)
 
 
 @rt("/set-target")
@@ -761,15 +837,21 @@ async def post(target_temp: float):
 
 
 @rt("/toggle-monitoring")
-async def post():
+async def post(session=None):
     """Handle toggling monitoring state"""
     async with state.lock:
         if not state.monitoring:
+            if state.temp_sensor is None:
+                add_toast(session, "Cannot start monitoring: No device connected", "error")
+                return monitoring_controls()
+                
             state.monitoring = True
             monitoring_task = asyncio.create_task(monitor_temperature())
             state.add_task(monitoring_task)
+            add_toast(session, "Monitoring started", "success")
         else:
             state.monitoring = False
+            add_toast(session, "Monitoring stopped", "info")
             
         # Return just the monitoring controls
         return monitoring_controls()
@@ -781,7 +863,7 @@ async def monitor_temperature():
     logger.info("Starting temperature monitoring")
     error_count = 0
     MAX_ERRORS = 3
-    last_notification_temp = None  # Track last temperature we sent notification for
+    last_notification_temp = None
     
     try:
         # Initialize database
@@ -1115,6 +1197,50 @@ async def post(notifications_enabled: Optional[str] = None):
     except Exception as e:
         logger.error(f"Error toggling notifications: {e}", exc_info=True)
         return "Error updating notification settings"
+
+def status_dialog() -> Dialog:
+    """Generate status dialog for critical notifications"""
+    return Dialog(
+        Article(
+            H3("Status Update"),
+            P(id="status-message"),
+            Button(
+                "Dismiss",
+                cls="primary",
+                onclick="this.closest('dialog').close()"
+            ),
+        ),
+        id="status-dialog",
+        style="position: fixed; bottom: 1rem; right: 1rem;"
+    )
+
+# Update status via SSE
+@rt("/status-stream")
+async def get():
+    async def status_generator():
+        while True:
+            status = {
+                "message": state.error_message,
+                "type": "error" if state.error_message else "info",
+                "connection": state.temp_sensor is not None
+            }
+            yield sse_message(status_dialog())
+            await asyncio.sleep(1)
+    return EventStream(status_generator())
+
+# Add route to handle maximize toggle
+@rt("/toggle-maximize")
+async def post(maximized: Optional[str] = None):
+    """Handle toggling maximized state"""
+    state.maximized = maximized == "on"
+    return Article(  # Wrap the UI in Article to match SSE updates
+        temp_monitor_ui(
+            state.current_temp,
+            state.target_temp,
+            state.last_update,
+            state.error_message
+        )
+    )
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Temperature Monitor")

@@ -15,3 +15,6 @@ enabled = false
 [data_recording]
 enabled = true
 path = "data/temperature_logs.db"
+
+[display]
+maximized_font_size = "25vh"

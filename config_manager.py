@@ -66,6 +66,11 @@ class DataRecordingConfig:  # Changed from DatabaseConfig
             path=data.get('path', 'data/temperature_logs.db')
         )
 
+@dataclass
+class DisplayConfig:
+    """Display configuration settings"""
+    maximized_font_size: str = "40vh"  # Default if not specified in config
+
 class ConfigManager:
     """Manages application configuration using TOML format"""
     
@@ -84,7 +89,10 @@ class ConfigManager:
         self.data_recording_config: Optional[DataRecordingConfig] = None  # Changed from database_config
         self._raw_config: dict = {}  # Store the raw config
         self._load_config()
-    
+        
+        # Add display config
+        self.display_config = self._load_display_config()
+        
     def _load_config(self) -> None:
         """Load configuration from TOML file
         
@@ -102,6 +110,13 @@ class ConfigManager:
         self.voice_config = VoiceConfig.from_dict(self._raw_config.get('voice', {}))
         self.data_recording_config = DataRecordingConfig.from_dict(
             self._raw_config.get('data_recording', {})  # Changed from database
+        )
+
+    def _load_display_config(self) -> DisplayConfig:
+        """Load display configuration from config file"""
+        display_config = self._raw_config.get('display', {})
+        return DisplayConfig(
+            maximized_font_size=display_config.get('maximized_font_size', "40vh")
         )
 
     def update_ntfy_config(self, **kwargs) -> None:
