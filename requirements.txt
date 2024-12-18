@@ -1,17 +1,10 @@
-fastapi
-uvicorn
-jinja2
-python-multipart
-aiofiles
-textual
-plotext
-pasco
-bleak
-pygame
-gtts 
-aiosqlite
-textual-plotext
-httpx>=0.24.0
-tomli>=2.0.1; python_version < "3.11"
-tomli-w>=1.0.0
-pydub
+aiosqlite==0.20.0
+bleak==0.22.3
+httpx==0.28.1
+ipython==8.29.0
+ipython==8.12.3
+pasco==0.3.65
+starlette==0.42.0
+textual==1.0.0
+tomli==2.2.1
+tomli_w==1.1.0

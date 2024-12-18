@@ -868,8 +868,13 @@ async def monitor_temperature():
         # Initialize database
         await state.db_manager.initialize()
         
-        # Create new run
-        direction = "heating" if state.target_temp and state.target_temp > state.current_temp else "cooling"
+        # Safely determine the direction
+        if state.target_temp is not None and state.current_temp is not None:
+            direction = "heating" if state.target_temp > state.current_temp else "cooling"
+        else:
+            direction = "unknown"
+            logger.warning("Cannot determine direction: target_temp or current_temp is None")
+        
         state.current_run_id = await state.db_manager.create_run(
             target_temp=state.target_temp or 0.0,
             direction=direction
