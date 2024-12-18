@@ -1,7 +1,6 @@
 aiosqlite==0.20.0
 bleak==0.20.2
 httpx==0.28.1
-ipython==8.29.0
 pasco==0.3.65
 starlette==0.42.0
 textual==1.0.0
