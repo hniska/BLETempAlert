@@ -426,31 +426,51 @@ async def get(session):
         Style("""
             .fh-toast-container {
                 position: fixed !important;
-                top: auto !important;
                 bottom: 1rem !important;
                 left: 1rem !important;
                 right: auto !important;
                 transform: none !important;
                 z-index: 1000;
                 display: flex;
-                flex-direction: column;
+                flex-direction: column-reverse !important;
+                justify-content: flex-start;
+                gap: 0.5rem;
                 align-items: flex-start;
-                width: auto;
+                width: 300px;
+                max-height: 100vh;
+                overflow-y: auto;
                 pointer-events: none;
+                padding: 1rem;
             }
+            
             .fh-toast {
                 background: var(--card-background-color);
                 color: var(--card-text-color);
                 padding: 1rem;
                 border-radius: var(--border-radius);
-                margin-bottom: 0.5rem;
-                max-width: 300px;
-                width: auto;
+                width: 100%;
                 text-align: left;
                 box-shadow: var(--card-box-shadow);
                 pointer-events: auto;
                 border: 1px solid;
+                opacity: 0;
+                animation: toast-in 0.3s ease forwards;
+                position: relative;
+                margin: 0;
+                transition: opacity 0.3s ease-out, transform 0.3s ease-out;
             }
+
+            @keyframes toast-in {
+                from {
+                    opacity: 0;
+                    transform: translateY(1rem);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+            
             .fh-toast-info { 
                 border-color: var(--primary); 
             }
