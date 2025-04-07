@@ -7,4 +7,6 @@ textual==1.0.0
 tomli==2.2.1
 tomli_w==1.1.0
 python-fasthtml==0.10.1
+sqlite_minutils
+IPython
 pywin32; platform_system=="Windows"
