@@ -120,6 +120,10 @@ class DatabaseManager:
         Returns:
             List of (temperature, timestamp) tuples
         """
+        if self.connection is None:
+            logger.error("Database connection is not initialized")
+            return []
+            
         async with self.connection.execute(
             """SELECT temperature, timestamp 
                FROM temperature_logs 
@@ -129,15 +133,19 @@ class DatabaseManager:
         ) as cursor:
             return await cursor.fetchall()
 
-    async def get_run_summary(self, run_id: int) -> dict:
+    async def get_run_summary(self, run_id: int) -> Optional[dict]:
         """Get summary statistics for a specific run.
         
         Args:
             run_id: ID of the run to summarize
             
         Returns:
-            Dictionary containing run summary statistics
+            Dictionary containing run summary statistics or None if connection not available
         """
+        if self.connection is None:
+            logger.error("Database connection is not initialized")
+            return None
+            
         async with self.connection.execute(
             """SELECT r.*, 
                       MIN(t.temperature) as min_temp,

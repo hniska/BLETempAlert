@@ -1,5 +1,5 @@
 aiosqlite==0.20.0
-bleak==0.20.2
+bleak==0.21.1
 httpx==0.28.1
 pasco==0.3.65
 starlette==0.42.0
@@ -7,3 +7,4 @@ textual==1.0.0
 tomli==2.2.1
 tomli_w==1.1.0
 python-fasthtml==0.10.1
+pywin32; platform_system=="Windows"

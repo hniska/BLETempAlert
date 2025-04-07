@@ -13,7 +13,7 @@ import argparse
 
 from fasthtml.common import (
     Div, Button, Form, Label, Input, Select, Option, 
-    H3, P, Main, Section, Article, Script, Audio, 
+    H3, H4, P, Main, Section, Article, Script, Audio, 
     Style,  # Added Style import
     Titled,
     setup_toasts,  # Add these
@@ -36,8 +36,11 @@ logging.basicConfig(
     level=logging.DEBUG,
     format='%(asctime)s - %(name)s - %(levelname)s - %(funcName)s - %(message)s'
 )
-# Set bleak backend logging to WARNING level
-logging.getLogger('bleak.backends.bluezdbus.manager').setLevel(logging.WARNING)
+# Set bleak backend logging to WARNING level for all platforms
+logging.getLogger('bleak.backends').setLevel(logging.WARNING)
+# Additional specific loggers for different platforms
+logging.getLogger('bleak.backends.bluezdbus.manager').setLevel(logging.WARNING)  # Linux
+logging.getLogger('bleak.backends.winrt').setLevel(logging.WARNING)  # Windows
 # Set watchfiles logging to DEBUG level
 logging.getLogger('watchfiles.main').setLevel(logging.WARNING) 
 logger = logging.getLogger(__name__)
@@ -174,8 +177,9 @@ app, rt = fast_app()
 # Initialize toasts
 setup_toasts(app)
 
-# Add static file handling
-app.mount("/static", StaticFiles(directory="static"), name="static")
+# Add static file handling with platform-agnostic path
+from pathlib import Path
+app.mount("/static", StaticFiles(directory=Path("static")), name="static")
 
 @dataclass
 class AppState:
@@ -892,8 +896,17 @@ async def monitor_temperature():
         if state.target_temp is not None and state.current_temp is not None:
             direction = "heating" if state.target_temp > state.current_temp else "cooling"
         else:
-            direction = "unknown"
-            logger.warning("Cannot determine direction: target_temp or current_temp is None")
+            # Default direction based on available data
+            if state.target_temp is not None:
+                # If we only have target temp, assume we're heading toward it
+                direction = "heating"  # Default assumption when we don't have current temp
+            elif state.current_temp is not None:
+                # If we only have current temp, assume room temperature as target
+                room_temp = 22.0  # Standard room temperature
+                direction = "heating" if room_temp > state.current_temp else "cooling"
+            else:
+                direction = "unknown"
+                logger.warning("Cannot determine direction: both target_temp and current_temp are None")
         
         state.current_run_id = await state.db_manager.create_run(
             target_temp=state.target_temp or 0.0,
@@ -1060,8 +1073,9 @@ async def get():
         last_temp = None
         logger.info("Real event generator starting")
         
-        while state.monitoring and not state._shutdown_event.is_set():
-            try:
+        try:
+            while state.monitoring and not state._shutdown_event.is_set():
+                try:
                 async with state.lock:
                     current_temp = state.current_temp
                     target_temp = state.target_temp
@@ -1091,6 +1105,9 @@ async def get():
                 logger.error(f"Error in real generator: {str(e)}", exc_info=True)
                 yield sse_message(f"Error: {str(e)}")
                 continue
+        finally:
+            logger.info("Real event generator stopped")
+            # Ensure we clean up properly
 
     return EventStream(real_event_generator())
 
@@ -1104,8 +1121,9 @@ async def get():
         temp = 20.0
         counter = 0
         
-        while True:
-            try:
+        try:
+            while not state._shutdown_event.is_set():
+                try:
                 # Generate a sine wave temperature pattern
                 current_temp = temp + 2 * math.sin(counter / 10)
                 current_time = datetime.now()
@@ -1142,6 +1160,9 @@ async def get():
                 logger.error(f"Error in test generator: {str(e)}", exc_info=True)
                 yield sse_message(f"Error: {str(e)}")
                 continue
+        finally:
+            logger.info("Test event generator stopped")
+            # Ensure we clean up properly
 
     return EventStream(test_event_generator())
 
@@ -1200,9 +1221,26 @@ def signal_handler(sig, frame):
         logger.info("Shutting down...")
         sys.exit(0)
 
-# Register signal handlers
-signal.signal(signal.SIGINT, signal_handler)
-signal.signal(signal.SIGTERM, signal_handler)
+# Register signal handlers with platform check
+if sys.platform != 'win32':  # POSIX systems (Linux, macOS)
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+else:  # Windows
+    # Windows doesn't support SIGTERM
+    signal.signal(signal.SIGINT, signal_handler)
+    
+    # Add Windows-specific console handler if available
+    try:
+        import win32api
+        def windows_handler(ctrl_type):
+            if ctrl_type in (0, 2):  # CTRL_C_EVENT or CTRL_CLOSE_EVENT
+                signal_handler(signal.SIGINT, None)
+                return True
+            return False
+        win32api.SetConsoleCtrlHandler(windows_handler, True)
+        logger.info("Windows console control handler registered")
+    except ImportError:
+        logger.warning("win32api not available, Windows console handler not registered")
 
 # Add new route to handle notification toggle
 @rt("/toggle-notifications")

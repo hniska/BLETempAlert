@@ -63,18 +63,25 @@ class NotificationManager:
             else:
                 auth = None
             
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    url,
-                    content=message,
-                    headers=headers,
-                    auth=auth,
-                    timeout=10.0
-                )
-                response.raise_for_status()
-                
-            logger.debug(f"Notification sent successfully: {message}")
-            return True
+            try:
+                async with httpx.AsyncClient() as client:
+                    response = await client.post(
+                        url,
+                        content=message,
+                        headers=headers,
+                        auth=auth,
+                        timeout=10.0
+                    )
+                    response.raise_for_status()
+                    
+                logger.debug(f"Notification sent successfully: {message}")
+                return True
+            except httpx.NetworkError as e:
+                logger.error(f"Network error sending notification: {e}")
+                return False
+            except httpx.TimeoutException as e:
+                logger.error(f"Timeout sending notification: {e}")
+                return False
             
         except Exception as e:
             logger.error(f"Failed to send notification: {e}")

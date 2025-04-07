@@ -1,9 +1,7 @@
 import asyncio
 from bleak import BleakClient, BleakGATTCharacteristic, BleakScanner
 from bleak.backends.device import BLEDevice
-from bleak import BleakScanner
 from pasco.pasco_ble_device import PASCOBLEDevice
-import asyncio
 
 class AsyncPASCODevice(PASCOBLEDevice):
     """Extended PASCO device class with proper async support"""
