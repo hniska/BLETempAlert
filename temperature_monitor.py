@@ -1076,35 +1076,35 @@ async def get():
         try:
             while state.monitoring and not state._shutdown_event.is_set():
                 try:
-                async with state.lock:
-                    current_temp = state.current_temp
-                    target_temp = state.target_temp
-                    last_update = state.last_update
-                    error_msg = state.error_message
-                
-                logger.info(f"Current temp: {current_temp}°C {last_update} {error_msg}")
-                
-                # Generate the updated display HTML
-                display = temp_monitor_ui(
-                    current_temp=current_temp,
-                    target_temp=target_temp,
-                    last_update=last_update,
-                    error_message=error_msg
-                )
-                
-                # Convert the display to HTML FT component
-                html_content = Article(display)
-                
-                yield sse_message(html_content)
-                await asyncio.sleep(2)
-                
-            except asyncio.CancelledError:
-                logger.info("Real generator cancelled")
-                break
-            except Exception as e:
-                logger.error(f"Error in real generator: {str(e)}", exc_info=True)
-                yield sse_message(f"Error: {str(e)}")
-                continue
+                    async with state.lock:
+                        current_temp = state.current_temp
+                        target_temp = state.target_temp
+                        last_update = state.last_update
+                        error_msg = state.error_message
+                    
+                    logger.info(f"Current temp: {current_temp}°C {last_update} {error_msg}")
+                    
+                    # Generate the updated display HTML
+                    display = temp_monitor_ui(
+                        current_temp=current_temp,
+                        target_temp=target_temp,
+                        last_update=last_update,
+                        error_message=error_msg
+                    )
+                    
+                    # Convert the display to HTML FT component
+                    html_content = Article(display)
+                    
+                    yield sse_message(html_content)
+                    await asyncio.sleep(2)
+                    
+                except asyncio.CancelledError:
+                    logger.info("Real generator cancelled")
+                    break
+                except Exception as e:
+                    logger.error(f"Error in real generator: {str(e)}", exc_info=True)
+                    yield sse_message(f"Error: {str(e)}")
+                    continue
         finally:
             logger.info("Real event generator stopped")
             # Ensure we clean up properly
@@ -1124,42 +1124,42 @@ async def get():
         try:
             while not state._shutdown_event.is_set():
                 try:
-                # Generate a sine wave temperature pattern
-                current_temp = temp + 2 * math.sin(counter / 10)
-                current_time = datetime.now()
-                
-                async with state.lock:
-                    # Update state
-                    state.current_temp = current_temp
-                    state.last_update = current_time
+                    # Generate a sine wave temperature pattern
+                    current_temp = temp + 2 * math.sin(counter / 10)
+                    current_time = datetime.now()
                     
-                    # Generate the updated display HTML
-                    display = temp_monitor_ui(
-                        current_temp=current_temp,
-                        target_temp=state.target_temp,
-                        last_update=current_time,
-                        error_message=None
-                    )
-                    
-                    # Convert the display to HTML FT component
-                    html_content = Article(display)
+                    async with state.lock:
+                        # Update state
+                        state.current_temp = current_temp
+                        state.last_update = current_time
+                        
+                        # Generate the updated display HTML
+                        display = temp_monitor_ui(
+                            current_temp=current_temp,
+                            target_temp=state.target_temp,
+                            last_update=current_time,
+                            error_message=None
+                        )
+                        
+                        # Convert the display to HTML FT component
+                        html_content = Article(display)
 
-                    # Log the HTML content for debugging
-                    logger.debug(f"Generated HTML content: {html_content}")
+                        # Log the HTML content for debugging
+                        logger.debug(f"Generated HTML content: {html_content}")
+                        
+                        # Send the HTML content as SSE message
+                        yield sse_message(html_content)
                     
-                    # Send the HTML content as SSE message
-                    yield sse_message(html_content)
-                
-                counter += 1
-                await asyncio.sleep(1)
-                
-            except asyncio.CancelledError:
-                logger.info("Test generator cancelled")
-                break
-            except Exception as e:
-                logger.error(f"Error in test generator: {str(e)}", exc_info=True)
-                yield sse_message(f"Error: {str(e)}")
-                continue
+                    counter += 1
+                    await asyncio.sleep(1)
+                    
+                except asyncio.CancelledError:
+                    logger.info("Test generator cancelled")
+                    break
+                except Exception as e:
+                    logger.error(f"Error in test generator: {str(e)}", exc_info=True)
+                    yield sse_message(f"Error: {str(e)}")
+                    continue
         finally:
             logger.info("Test event generator stopped")
             # Ensure we clean up properly
