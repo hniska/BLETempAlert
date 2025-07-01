@@ -29,7 +29,7 @@ from database_manager import DatabaseManager
 from config_manager import DataRecordingConfig, ConfigManager, NtfyConfig  # Assuming this exists
 from notification_manager import NotificationManager
 
-from IPython.core.debugger import set_trace
+
 
 # Add at the start of the file after imports
 logging.basicConfig(
@@ -285,10 +285,13 @@ async def safe_scan(device: Any) -> list:
     """Performs a device scan (real or mock)"""
     try:
         logger.info(f"Starting {'mock' if TEST_MODE else 'real'} device scan")
-        if DeviceClass is None:
-            raise RuntimeError("Device class not initialized. Did you call set_test_mode()?")
         
-        devices = await DeviceClass.scan()
+        # Thread-safe access to DeviceClass
+        current_device_class = DeviceClass
+        if current_device_class is None:
+            raise RuntimeError("Device class not initialized. Did you call initialize_device_class()?")
+        
+        devices = await current_device_class.scan()
         logger.info(f"Scan found {len(devices)} devices")
         return devices
     except Exception as e:
@@ -339,52 +342,7 @@ def monitoring_controls() -> Div:
     )
 
 
-def target_temp_form_old() -> Form:
-    """Generate target temperature form with PicoCSS styling"""
-    return Form(
-        Div(  # Group input and button in a div
-            Input(
-                type="number",
-                step="0.1",
-                name="target_temp",
-                placeholder="Enter target temperature"
-            ),
-            Button(
-                "Set",
-                type="submit",
-                cls="primary",  # Changed to outline for visual distinction
-                style="width: 150px;"  # Fixed width for consistency
-            ),
-            cls="grid",  # PicoCSS grid for form elements
-            style="--grid-spacing: 0.5rem; --grid-columns: auto 150px;"  # Fixed width column for button
-        ),
-        hx_post="/set-target",
-        hx_target="#temperature-display"
-    )
 
-def monitoring_controls_old() -> Div:
-    """Generate monitoring control buttons with PicoCSS styling"""
-    return Div(
-        Button(
-            "Start Monitoring",
-            id="toggle-monitoring",
-            cls="primary",
-            style="width: 150px;",  # Same fixed width as Set button
-            hx_post="/toggle-monitoring",
-            hx_target="#monitoring-container",
-            hx_swap="outerHTML"
-        ) if not state.monitoring else Button(
-            "Stop Monitoring",
-            id="toggle-monitoring",
-            cls="secondary",
-            style="width: 150px;",  # Same fixed width as Set button
-            hx_post="/toggle-monitoring",
-            hx_target="#monitoring-container",
-            hx_swap="outerHTML"
-        ),
-        id="monitoring-container",
-        style="display: flex; justify-content: flex-start;"
-    )
 
 # Add this new function for notification controls UI
 def notification_controls(notifications_enabled: bool) -> Div:
@@ -765,12 +723,14 @@ async def safe_connect(device_to_connect: Any) -> Optional[Any]:
     try:
         logger.info(f"Starting connection attempt to device: {device_to_connect.name}")
         
-        if DeviceClass is None:
+        # Thread-safe access to DeviceClass
+        current_device_class = DeviceClass
+        if current_device_class is None:
             logger.error("DeviceClass is not initialized")
             return None
             
-        logger.info(f"Using device class: {DeviceClass.__name__}")
-        connected_device = await DeviceClass.connect(device_to_connect)
+        logger.info(f"Using device class: {current_device_class.__name__}")
+        connected_device = await current_device_class.connect(device_to_connect)
         
         if connected_device:
             logger.info(f"Successfully connected to device {device_to_connect.name}")
@@ -1076,6 +1036,7 @@ async def get():
         try:
             while state.monitoring and not state._shutdown_event.is_set():
                 try:
+                    # Create local copies under lock to prevent resource leaks
                     async with state.lock:
                         current_temp = state.current_temp
                         target_temp = state.target_temp
@@ -1084,7 +1045,7 @@ async def get():
                     
                     logger.info(f"Current temp: {current_temp}°C {last_update} {error_msg}")
                     
-                    # Generate the updated display HTML
+                    # Generate the updated display HTML outside the lock
                     display = temp_monitor_ui(
                         current_temp=current_temp,
                         target_temp=target_temp,
@@ -1107,7 +1068,6 @@ async def get():
                     continue
         finally:
             logger.info("Real event generator stopped")
-            # Ensure we clean up properly
 
     return EventStream(real_event_generator())
 

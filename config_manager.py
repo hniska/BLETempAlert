@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import List, Optional
 import sys
 from pathlib import Path
+import tomli_w
 
 # Handle TOML import based on Python version
 if sys.version_info >= (3, 11):
@@ -38,6 +39,11 @@ class NtfyConfig:
     password: Optional[str] = None
     priority: str = "default"
     tags: List[str] = None
+    
+    def __post_init__(self):
+        """Initialize tags as empty list if None"""
+        if self.tags is None:
+            self.tags = []
 
     @classmethod
     def from_dict(cls, data: dict) -> 'NtfyConfig':
@@ -139,7 +145,6 @@ class ConfigManager:
         self._raw_config['ntfy'].update(kwargs)
         
         # Save to file
-        import tomli_w
         with open(self.config_path, "wb") as f:
             tomli_w.dump(self._raw_config, f)
 
@@ -157,7 +162,6 @@ class ConfigManager:
         self._raw_config['voice']['enabled'] = enabled
         
         # Save to file
-        import tomli_w
         with open(self.config_path, "wb") as f:
             tomli_w.dump(self._raw_config, f)
 
@@ -169,10 +173,11 @@ class ConfigManager:
         """
         self.data_recording_config.enabled = enabled
         
-        if 'data_recording' not in self._raw_config:  # Changed from database
+        # Update the raw config
+        if 'data_recording' not in self._raw_config:
             self._raw_config['data_recording'] = {}
         self._raw_config['data_recording']['enabled'] = enabled
         
-        import tomli_w
+        # Save to file
         with open(self.config_path, "wb") as f:
             tomli_w.dump(self._raw_config, f)

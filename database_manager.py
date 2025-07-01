@@ -45,6 +45,9 @@ class DatabaseManager:
             
         except Exception as e:
             self.logger.exception(f"Failed to initialize database: {e}")
+            if self.connection:
+                await self.connection.close()
+                self.connection = None
             raise
 
     async def _create_schema(self) -> None:
@@ -73,16 +76,16 @@ class DatabaseManager:
         try:
             await self.connection.executescript(schema)
             await self.connection.commit()
-            logger.info("Database schema initialized successfully")
+            self.logger.info("Database schema initialized successfully")
         except Exception as e:
-            logger.error(f"Error initializing database schema: {e}")
+            self.logger.error(f"Error initializing database schema: {e}")
             raise
 
     async def create_run(self, target_temp: float, direction: str) -> int:
         """Create a new monitoring run."""
         try:
             run_name = datetime.now().strftime("%Y%m%d_%H%M%S")
-            logger.debug(f"Creating new run - Name: {run_name}, Target: {target_temp}°C, Direction: {direction}")
+            self.logger.debug(f"Creating new run - Name: {run_name}, Target: {target_temp}°C, Direction: {direction}")
             
             async with self.connection.execute(
                 """INSERT INTO runs (name, target_temperature, direction) 
@@ -91,24 +94,24 @@ class DatabaseManager:
             ) as cursor:
                 await self.connection.commit()
                 run_id = cursor.lastrowid
-                logger.info(f"Created new run with ID: {run_id}")
+                self.logger.info(f"Created new run with ID: {run_id}")
                 return run_id
         except Exception as e:
-            logger.exception(f"Failed to create run: {e}")
+            self.logger.exception(f"Failed to create run: {e}")
             raise
 
     async def record_temperature(self, run_id: int, temperature: float) -> None:
         """Record a temperature reading."""
         try:
-            logger.debug(f"Recording temperature for run {run_id}: {temperature}°C")
+            self.logger.debug(f"Recording temperature for run {run_id}: {temperature}°C")
             async with self.connection.execute(
                 "INSERT INTO temperature_logs (run_id, temperature) VALUES (?, ?)",
                 (run_id, temperature)
             ):
                 await self.connection.commit()
-                logger.debug(f"Successfully recorded temperature {temperature}°C for run {run_id}")
+                self.logger.debug(f"Successfully recorded temperature {temperature}°C for run {run_id}")
         except Exception as e:
-            logger.exception(f"Failed to record temperature {temperature}°C for run {run_id}: {e}")
+            self.logger.exception(f"Failed to record temperature {temperature}°C for run {run_id}: {e}")
             raise
 
     async def get_run_data(self, run_id: int) -> List[Tuple[float, datetime]]:
@@ -121,7 +124,7 @@ class DatabaseManager:
             List of (temperature, timestamp) tuples
         """
         if self.connection is None:
-            logger.error("Database connection is not initialized")
+            self.logger.error("Database connection is not initialized")
             return []
             
         async with self.connection.execute(
@@ -143,7 +146,7 @@ class DatabaseManager:
             Dictionary containing run summary statistics or None if connection not available
         """
         if self.connection is None:
-            logger.error("Database connection is not initialized")
+            self.logger.error("Database connection is not initialized")
             return None
             
         async with self.connection.execute(

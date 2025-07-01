@@ -3,9 +3,8 @@ import httpx
 import asyncio
 import logging
 from config_manager import NtfyConfig
-from logging_config import setup_logging
 
-logger = setup_logging(__name__)
+logger = logging.getLogger(__name__)
 
 class NotificationManager:
     """Manages sending notifications via ntfy"""
@@ -87,7 +86,4 @@ class NotificationManager:
             logger.error(f"Failed to send notification: {e}")
             return False
             
-    async def cleanup(self) -> None:
-        """Cleanup resources"""
-        # Remove cleanup method since we no longer maintain a persistent client
-        pass
+    
