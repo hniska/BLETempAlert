@@ -1,0 +1,421 @@
+Diff of file "temperature_monitor.py"
+108 lines added
+209 lines removed
+
+
+@@ -19,6 +19,13 @@
+19      19       from notification_manager import NotificationManager
+20      20       
+21      21       from IPython.core.debugger import set_trace
+        22      +from styles import (
+        23      +    CONTAINER_STYLE, FORM_GROUP, INPUT_STYLE,
+        24      +    TEXT_BASE, TEXT_SM, ERROR_TEXT,
+        25      +    HEADING_LG, HEADING_XL,
+        26      +    BUTTON_PRIMARY, BUTTON_SUCCESS, BUTTON_DANGER,
+        27      +    TEMP_DISPLAY
+        28      +)
+22      29       
+23      30       # Add at the start of the file after imports
+24      31       logging.basicConfig(
+
+@@ -92,7 +99,7 @@
+92      99           error_message: Optional[str] = None,
+93      100          notifications_enabled: bool = True
+94      101      ) -> Div:
+95              -    """Generate temperature monitor UI with data attributes for temperature values"""
+        102     +    """Generate temperature monitor UI with consistent styling"""
+96      103          logger.debug(
+97      104              f"Creating UI with temps - Current: {current_temp}, Target: {target_temp}, "
+98      105              f"Last Update: {last_update}"
+
+@@ -104,32 +111,37 @@
+104     111              "data-temp-alerted": "false"
+105     112          }
+106     113          
+107             -    logger.debug(f"Setting data attributes: {data_attrs}")
+108             -    
+109             -    return Div(  # This div will have the data attributes
+        114     +    return Div(
+        115     +        # Error message section
+110     116              Div(
+111             -            P(error_message, cls="text-red-500 font-bold"),
+        117     +            P(error_message, cls=ERROR_TEXT),
+112     118                  cls="mb-4"
+113     119              ) if error_message else None,
+        120     +        
+        121     +        # Current temperature section
+114     122              Div(
+115             -            H3("Current Temperature", cls="text-xl font-bold"),
+        123     +            H3("Current Temperature", cls=HEADING_LG),
+116     124                  P(
+117     125                      f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
+118             -                cls="text-6xl font-bold my-4"
+        126     +                cls=HEADING_XL
+119     127                  ),
+120     128                  P(
+121     129                      f"Last Update: {last_update.strftime('%Y-%m-%d %H:%M:%S')}" if last_update else "N/A",
+122             -                cls="text-sm text-gray-600"
+        130     +                cls=TEXT_SM
+123     131                  ),
+124             -            cls="mb-6"
+        132     +            cls=f"mb-6 {TEMP_DISPLAY}"
+125     133              ),
+        134     +        
+        135     +        # Target temperature section
+126     136              Div(
+127             -            H3("Target Temperature", cls="text-xl font-bold"),
+        137     +            H3("Target Temperature", cls=HEADING_LG),
+128     138                  P(f"{target_temp:.1f}°C" if target_temp is not None else "Not set"),
+129     139                  cls="mb-4"
+130     140              ),
+        141     +        
+        142     +        # Notifications section
+131     143              Div(
+132             -            H3("Notifications", cls="text-xl font-bold"),
+        144     +            H3("Notifications", cls=HEADING_LG),
+133     145                  Form(
+134     146                      Label(
+135     147                          Input(
+
+@@ -139,7 +151,7 @@
+139     151                              cls="mr-2"
+140     152                          ),
+141     153                          "Enable Notifications",
+142             -                    cls="flex items-center"
+        154     +                    cls=FORM_GROUP
+143     155                      ),
+144     156                      hx_post="/toggle-notifications",
+145     157                      hx_trigger="change",
+
+@@ -148,12 +160,44 @@
+148     160                  ),
+149     161                  cls="mt-4"
+150     162              ),
+151             -        cls="p-4 bg-gray-100 rounded-lg",
+        163     +        cls=CONTAINER_STYLE,
+152     164              **data_attrs
+153     165          )
+154     166      
+155     167      # Create FastHTML app
+156             -app, rt = fast_app()
+        168     +app, rt = fast_app(
+        169     +    hdrs=(
+        170     +        Style("""
+        171     +            :root {
+        172     +                --primary-color: #3b82f6;
+        173     +                --success-color: #22c55e;
+        174     +                --danger-color: #ef4444;
+        175     +                --warning-color: #f59e0b;
+        176     +                --text-color: #1f2937;
+        177     +                --bg-color: #f3f4f6;
+        178     +            }
+        179     +            
+        180     +            body {
+        181     +                color: var(--text-color);
+        182     +                background: var(--bg-color);
+        183     +            }
+        184     +            
+        185     +            .temperature-display {
+        186     +                transition: background-color 0.3s ease;
+        187     +            }
+        188     +            
+        189     +            .temperature-alert {
+        190     +                animation: pulse 2s infinite;
+        191     +            }
+        192     +            
+        193     +            @keyframes pulse {
+        194     +                0% { opacity: 1; }
+        195     +                50% { opacity: 0.5; }
+        196     +                100% { opacity: 1; }
+        197     +            }
+        198     +        """)
+        199     +    )
+        200     +)
+157     201      
+158     202      # Add static file handling
+159     203      app.mount("/static", StaticFiles(directory="static"), name="static")
+
+@@ -267,6 +311,47 @@
+267     311              logger.error(f"Error during scan: {str(e)}", exc_info=True)
+268     312              raise
+269     313      
+        314     +def monitoring_controls() -> Div:
+        315     +    """Generate monitoring control buttons with consistent styling"""
+        316     +    return Div(
+        317     +        Button(
+        318     +            "Start Monitoring",
+        319     +            id="toggle-monitoring",
+        320     +            cls=BUTTON_SUCCESS,
+        321     +            hx_post="/toggle-monitoring",
+        322     +            hx_target="#monitoring-container",
+        323     +            hx_swap="outerHTML"
+        324     +        ) if not state.monitoring else Button(
+        325     +            "Stop Monitoring",
+        326     +            id="toggle-monitoring",
+        327     +            cls=BUTTON_DANGER,
+        328     +            hx_post="/toggle-monitoring",
+        329     +            hx_target="#monitoring-container",
+        330     +            hx_swap="outerHTML"
+        331     +        ),
+        332     +        id="monitoring-container"
+        333     +    )
+        334     +
+        335     +def target_temp_form() -> Form:
+        336     +    """Generate target temperature form with consistent styling"""
+        337     +    return Form(
+        338     +        Label("Target Temperature:", cls=TEXT_BASE),
+        339     +        Input(
+        340     +            type="number",
+        341     +            step="0.1",
+        342     +            name="target_temp",
+        343     +            placeholder="Enter target temperature",
+        344     +            cls=INPUT_STYLE
+        345     +        ),
+        346     +        Button(
+        347     +            "Set",
+        348     +            type="submit",
+        349     +            cls=BUTTON_PRIMARY
+        350     +        ),
+        351     +        cls=FORM_GROUP,
+        352     +        hx_post="/set-target",
+        353     +        hx_target="#temperature-display"
+        354     +    )
+270     355      
+271     356      @rt("/")
+272     357      async def get():
+
+@@ -323,6 +408,7 @@
+323     408              ),
+324     409              Main(
+325     410                  Section(
+        411     +                # Device scanning section
+326     412                      Div(
+327     413                          Button(
+328     414                              "Scan for Devices",
+
+@@ -331,7 +417,7 @@
+331     417                              hx_target="#device-list"
+332     418                          ),
+333     419                          Div(
+334             -                        device_list_content,  # Show existing devices if available
+        420     +                        device_list_content,
+335     421                              id="device-list",
+336     422                          ),
+337     423                          cls="mb-6"
+
+@@ -342,206 +428,19 @@
+342     428                              temp_monitor_ui(state.current_temp, state.target_temp, state.last_update),
+343     429                              id="temperature-display",
+344     430                              cls="mb-6",
+345             -                        sse_swap="message"  # Use "message" to process incoming data correctly
+346             -                    ),
+347             -                    Button(
+348             -                        "Start Monitoring",
+349             -                        id="toggle-monitoring",
+350             -                        cls="bg-green-500 text-white px-4 py-2 rounded",
+351             -                        hx_post="/toggle-monitoring",
+352             -                        hx_target="#monitoring-container",
+353             -                        hx_swap="outerHTML"
+        431     +                        sse_swap="message"
+354     432                          ),
+        433     +                    monitoring_controls(),  # Use the monitoring controls component
+355     434                          id="monitoring-container",
+356             -                    hx_ext="sse",  # Load the SSE extension for HTMX
+357             -                    sse_connect="/temperature-stream",  # Connect to the SSE endpoint
+358             -                ),
+359             -                # Controls section
+360             -                Div(
+361             -                    Form(
+362             -                        Label("Target Temperature:"),
+363             -                        Input(
+364             -                            type="number",
+365             -                            step="0.1",
+366             -                            name="target_temp",
+367             -                            placeholder="Enter target temperature",
+368             -                            cls="border p-2 rounded"
+369             -                        ),
+370             -                        Button(
+371             -                            "Set",
+372             -                            type="submit",
+373             -                            cls="bg-green-500 text-white px-4 py-2 rounded ml-2"
+374             -                        ),
+375             -                        hx_post="/set-target",
+376             -                        hx_target="#temperature-display"
+377             -                    ),
+378             -                    cls="mb-6"
+        435     +                    hx_ext="sse",
+        436     +                    sse_connect="/temperature-stream",
+379     437                      ),
+        438     +                # Target temperature form section
+        439     +                target_temp_form(),  # Use the target temperature form component
+380     440                      cls="container mx-auto px-4 py-8"
+381     441                  )
+382     442              ),
+383             -        # Your existing Script and Style sections here...
+384             -        Script("""
+385             -            document.addEventListener('DOMContentLoaded', function() {
+386             -                let alertsMuted = false;
+387             -                console.log('Alert system initialized');
+388             -                
+389             -                // Add the missing playAlert function
+390             -                function playAlert(audioId, message) {
+391             -                    console.log('Attempting to play alert:', { audioId, message });
+392             -                    
+393             -                    if (alertsMuted) {
+394             -                        console.log('Alerts are muted, skipping playback');
+395             -                        return;
+396             -                    }
+397             -                    
+398             -                    const audio = document.getElementById(audioId);
+399             -                    const alertDialog = document.getElementById('alert-dialog');
+400             -                    const alertMessage = document.getElementById('alert-message');
+401             -                    
+402             -                    console.log('Alert elements:', {
+403             -                        audioFound: !!audio,
+404             -                        dialogFound: !!alertDialog,
+405             -                        messageFound: !!alertMessage
+406             -                    });
+407             -                    
+408             -                    if (audio && alertDialog && alertMessage) {
+409             -                        audio.play().catch(error => {
+410             -                            console.warn('Audio playback failed:', error);
+411             -                            // Visual fallback
+412             -                            document.body.classList.add('alert-flash');
+413             -                            setTimeout(() => document.body.classList.remove('alert-flash'), 1000);
+414             -                        });
+415             -                        
+416             -                        alertMessage.textContent = message;
+417             -                        alertDialog.style.display = 'flex';
+418             -                        console.log('Alert displayed successfully');
+419             -                    } else {
+420             -                        console.error('Missing alert elements');
+421             -                    }
+422             -                }
+423             -
+424             -                // Add the missing stopAllAlerts function
+425             -                function stopAllAlerts() {
+426             -                    console.log('Stopping all alerts');
+427             -                    const alertDialog = document.getElementById('alert-dialog');
+428             -                    document.querySelectorAll('audio').forEach(audio => {
+429             -                        audio.pause();
+430             -                        audio.currentTime = 0;
+431             -                    });
+432             -                    if (alertDialog) {
+433             -                        alertDialog.style.display = 'none';
+434             -                    }
+435             -                }
+436             -
+437             -                // Main temperature check logic
+438             -                function checkTemperature(display) {
+439             -                    if (!display) {
+440             -                        console.error('No display element provided');
+441             -                        return;
+442             -                    }
+443             -                    
+444             -                    // Find the div with the data attributes inside the display
+445             -                    const tempDiv = display.querySelector('div[data-current-temp]');
+446             -                    if (!tempDiv) {
+447             -                        console.error('Temperature div not found in:', display.innerHTML);
+448             -                        return;
+449             -                    }
+450             -                    
+451             -                    console.log('Found temperature div:', tempDiv);
+452             -                    
+453             -                    const currentTemp = parseFloat(tempDiv.getAttribute('data-current-temp'));
+454             -                    const targetTemp = parseFloat(tempDiv.getAttribute('data-target-temp'));
+455             -                    const hasAlerted = tempDiv.getAttribute('data-temp-alerted') === 'true';
+456             -                    
+457             -                    console.log('Temperature check:', {
+458             -                        currentTemp,
+459             -                        targetTemp,
+460             -                        hasAlerted,
+461             -                        rawCurrentTemp: tempDiv.getAttribute('data-current-temp'),
+462             -                        rawTargetTemp: tempDiv.getAttribute('data-target-temp'),
+463             -                    });
+464             -                    
+465             -                    if (isNaN(currentTemp) || isNaN(targetTemp) || alertsMuted) {
+466             -                        console.log('Alert check skipped:', {
+467             -                            noCurrentTemp: isNaN(currentTemp),
+468             -                            noTarget: isNaN(targetTemp),
+469             -                            alertsMuted
+470             -                        });
+471             -                        return;
+472             -                    }
+473             -                    
+474             -                    const tempDiff = Math.abs(currentTemp - targetTemp);
+475             -                    console.log('Temperature difference:', tempDiff);
+476             -                    
+477             -                    if (!hasAlerted) {
+478             -                        if (tempDiff <= 0.5) {
+479             -                            console.log('Target temperature reached! Playing alert');
+480             -                            playAlert('temp-alert', `Target temperature reached! Current: ${currentTemp.toFixed(1)}°C`);
+481             -                            tempDiv.setAttribute('data-temp-alerted', 'true');
+482             -                        } else if (tempDiff <= 2.0) {
+483             -                            console.log('Approaching target! Playing warning');
+484             -                            playAlert('temp-warning', `Approaching target temperature! Current: ${currentTemp.toFixed(1)}°C`);
+485             -                            tempDiv.setAttribute('data-temp-alerted', 'true');
+486             -                        }
+487             -                    } else if (tempDiff > 2.0) {
+488             -                        console.log('Resetting alert flag - temperature moved away from target');
+489             -                        tempDiv.setAttribute('data-temp-alerted', 'false');
+490             -                    }
+491             -                }
+492             -                
+493             -                // Handle SSE messages
+494             -                document.body.addEventListener('htmx:sseMessage', function(event) {
+495             -                    console.log('SSE Message received:', event.detail);
+496             -                    
+497             -                    // Parse the HTML string into a DOM element
+498             -                    const parser = new DOMParser();
+499             -                    const doc = parser.parseFromString(event.detail.data, 'text/html');
+500             -                    const newDisplay = doc.querySelector('div[data-current-temp]');
+501             -                    
+502             -                    if (newDisplay) {
+503             -                        console.log('Parsed new display:', newDisplay);
+504             -                        checkTemperature(doc);
+505             -                    } else {
+506             -                        console.error('Could not find temperature data in SSE message');
+507             -                    }
+508             -                });
+509             -                
+510             -                // Also check after HTMX swaps
+511             -                document.body.addEventListener('htmx:afterSwap', function(evt) {
+512             -                    console.log('htmx:afterSwap event fired', evt.detail);
+513             -                    checkTemperature(document);
+514             -                });
+515             -                
+516             -                // Get element references
+517             -                const dismissButton = document.getElementById('dismiss-alert');
+518             -                const muteButton = document.getElementById('mute-alerts');
+519             -                
+520             -                if (dismissButton) {
+521             -                    dismissButton.addEventListener('click', function() {
+522             -                        console.log('Alert dismissed by user');
+523             -                        stopAllAlerts();
+524             -                    });
+525             -                }
+526             -                
+527             -                if (muteButton) {
+528             -                    muteButton.addEventListener('click', function() {
+529             -                        alertsMuted = !alertsMuted;
+530             -                        console.log('Alerts muted:', alertsMuted);
+531             -                        this.textContent = alertsMuted ? 'Unmute Alerts' : 'Mute Alerts';
+532             -                        stopAllAlerts();
+533             -                    });
+534             -                }
+535             -                
+536             -                // Add keyboard shortcut to dismiss alert
+537             -                document.addEventListener('keydown', function(e) {
+538             -                    if (e.key === 'Escape') {
+539             -                        console.log('Alert dismissed with Escape key');
+540             -                        stopAllAlerts();
+541             -                    }
+542             -                });
+543             -            });
+544             -        """)
+        443     +        # Your existing Script and Style sections...
+545     444          )
+546     445      
+547     446      
+
+

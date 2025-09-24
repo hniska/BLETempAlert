@@ -1,5 +1,5 @@
 [ntfy]
-enabled = true
+enabled = false
 server = "https://ntfy.sh"
 topic = "kurjovikens"
 username = ""

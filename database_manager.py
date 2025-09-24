@@ -58,7 +58,8 @@ class DatabaseManager:
             name TEXT,
             start_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             target_temperature REAL,
-            direction TEXT
+            direction TEXT,
+            sensor_id TEXT DEFAULT 'main'
         );
 
         CREATE TABLE IF NOT EXISTS temperature_logs (
@@ -66,52 +67,114 @@ class DatabaseManager:
             run_id INTEGER,
             timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             temperature REAL,
+            sensor_id TEXT DEFAULT 'main',
             FOREIGN KEY (run_id) REFERENCES runs (id)
         );
-        
-        CREATE INDEX IF NOT EXISTS idx_temperature_logs_run_id 
+
+        CREATE INDEX IF NOT EXISTS idx_temperature_logs_run_id
         ON temperature_logs(run_id);
+
+        CREATE INDEX IF NOT EXISTS idx_temperature_logs_sensor_id
+        ON temperature_logs(sensor_id);
+
+        CREATE INDEX IF NOT EXISTS idx_runs_sensor_id
+        ON runs(sensor_id);
         """
-        
+
         try:
             await self.connection.executescript(schema)
             await self.connection.commit()
+
+            # Migrate existing tables if they don't have sensor_id column
+            await self._migrate_schema()
+
             self.logger.info("Database schema initialized successfully")
         except Exception as e:
             self.logger.error(f"Error initializing database schema: {e}")
             raise
 
-    async def create_run(self, target_temp: float, direction: str) -> int:
-        """Create a new monitoring run."""
+    async def _migrate_schema(self) -> None:
+        """Migrate existing database schema to add sensor_id columns if missing."""
+        try:
+            # Check if runs table has sensor_id column
+            async with self.connection.execute("PRAGMA table_info(runs)") as cursor:
+                columns = await cursor.fetchall()
+                has_sensor_id = any(col[1] == 'sensor_id' for col in columns)
+
+            if not has_sensor_id:
+                self.logger.info("Migrating runs table to add sensor_id column")
+                await self.connection.execute(
+                    "ALTER TABLE runs ADD COLUMN sensor_id TEXT DEFAULT 'main'"
+                )
+
+            # Check if temperature_logs table has sensor_id column
+            async with self.connection.execute("PRAGMA table_info(temperature_logs)") as cursor:
+                columns = await cursor.fetchall()
+                has_sensor_id = any(col[1] == 'sensor_id' for col in columns)
+
+            if not has_sensor_id:
+                self.logger.info("Migrating temperature_logs table to add sensor_id column")
+                await self.connection.execute(
+                    "ALTER TABLE temperature_logs ADD COLUMN sensor_id TEXT DEFAULT 'main'"
+                )
+
+            await self.connection.commit()
+            self.logger.info("Schema migration completed successfully")
+
+        except Exception as e:
+            self.logger.error(f"Error during schema migration: {e}")
+            # Don't raise - migration errors shouldn't prevent app from starting
+            # Existing databases without migration will continue to work
+
+    async def create_run(self, target_temp: float, direction: str, sensor_id: str = "main") -> int:
+        """Create a new monitoring run.
+
+        Args:
+            target_temp: Target temperature in Celsius
+            direction: Heating or cooling direction
+            sensor_id: Sensor identifier (default: "main" for backward compatibility)
+
+        Returns:
+            Run ID for the created run
+        """
         try:
             run_name = datetime.now().strftime("%Y%m%d_%H%M%S")
-            self.logger.debug(f"Creating new run - Name: {run_name}, Target: {target_temp}°C, Direction: {direction}")
-            
+            if sensor_id != "main":
+                run_name = f"{run_name}_{sensor_id}"
+
+            self.logger.debug(f"Creating new run - Name: {run_name}, Target: {target_temp}°C, Direction: {direction}, Sensor: {sensor_id}")
+
             async with self.connection.execute(
-                """INSERT INTO runs (name, target_temperature, direction) 
-                   VALUES (?, ?, ?)""",
-                (run_name, target_temp, direction)
+                """INSERT INTO runs (name, target_temperature, direction, sensor_id)
+                   VALUES (?, ?, ?, ?)""",
+                (run_name, target_temp, direction, sensor_id)
             ) as cursor:
                 await self.connection.commit()
                 run_id = cursor.lastrowid
-                self.logger.info(f"Created new run with ID: {run_id}")
+                self.logger.info(f"Created new run with ID: {run_id} for sensor: {sensor_id}")
                 return run_id
         except Exception as e:
             self.logger.exception(f"Failed to create run: {e}")
             raise
 
-    async def record_temperature(self, run_id: int, temperature: float) -> None:
-        """Record a temperature reading."""
+    async def record_temperature(self, run_id: int, temperature: float, sensor_id: str = "main") -> None:
+        """Record a temperature reading.
+
+        Args:
+            run_id: Run ID to associate with this reading
+            temperature: Temperature value in Celsius
+            sensor_id: Sensor identifier (default: "main" for backward compatibility)
+        """
         try:
-            self.logger.debug(f"Recording temperature for run {run_id}: {temperature}°C")
+            self.logger.debug(f"Recording temperature for run {run_id}, sensor {sensor_id}: {temperature}°C")
             async with self.connection.execute(
-                "INSERT INTO temperature_logs (run_id, temperature) VALUES (?, ?)",
-                (run_id, temperature)
+                "INSERT INTO temperature_logs (run_id, temperature, sensor_id) VALUES (?, ?, ?)",
+                (run_id, temperature, sensor_id)
             ):
                 await self.connection.commit()
-                self.logger.debug(f"Successfully recorded temperature {temperature}°C for run {run_id}")
+                self.logger.debug(f"Successfully recorded temperature {temperature}°C for run {run_id}, sensor {sensor_id}")
         except Exception as e:
-            self.logger.exception(f"Failed to record temperature {temperature}°C for run {run_id}: {e}")
+            self.logger.exception(f"Failed to record temperature {temperature}°C for run {run_id}, sensor {sensor_id}: {e}")
             raise
 
     async def get_run_data(self, run_id: int) -> List[Tuple[float, datetime]]:

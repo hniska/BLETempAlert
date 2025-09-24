@@ -119,30 +119,32 @@ class TestDatabaseManager:
             await db_manager.record_temperature(run_id, temp)
             
         summary = await db_manager.get_run_summary(run_id)
-        
-        assert summary is not None
-        assert summary[0] == run_id    # id
-        assert summary[3] == 25.0      # target_temperature  
-        assert summary[4] == "heating" # direction
-        assert summary[5] == 20.0      # min_temp
-        assert summary[6] == 26.0      # max_temp
-        assert summary[7] == 23.4      # avg_temp
-        assert summary[8] == 5         # reading_count
 
-    async def test_get_run_summary_empty_run(self, db_manager):
-        """Test summary for run with no temperature readings."""
-        run_id = await db_manager.create_run(25.0, "heating")
-        
-        summary = await db_manager.get_run_summary(run_id)
-        
         assert summary is not None
         assert summary[0] == run_id    # id
         assert summary[3] == 25.0      # target_temperature
         assert summary[4] == "heating" # direction
-        assert summary[5] is None      # min_temp
-        assert summary[6] is None      # max_temp
-        assert summary[7] is None      # avg_temp
-        assert summary[8] == 0         # reading_count
+        assert summary[5] == "main"    # sensor_id (new column)
+        assert summary[6] == 20.0      # min_temp
+        assert summary[7] == 26.0      # max_temp
+        assert summary[8] == 23.4      # avg_temp
+        assert summary[9] == 5         # reading_count
+
+    async def test_get_run_summary_empty_run(self, db_manager):
+        """Test summary for run with no temperature readings."""
+        run_id = await db_manager.create_run(25.0, "heating")
+
+        summary = await db_manager.get_run_summary(run_id)
+
+        assert summary is not None
+        assert summary[0] == run_id    # id
+        assert summary[3] == 25.0      # target_temperature
+        assert summary[4] == "heating" # direction
+        assert summary[5] == "main"    # sensor_id (new column)
+        assert summary[6] is None      # min_temp
+        assert summary[7] is None      # max_temp
+        assert summary[8] is None      # avg_temp
+        assert summary[9] == 0         # reading_count
 
     async def test_database_connection_error_handling(self, temp_db_path):
         """Test handling of database connection errors."""
@@ -214,16 +216,17 @@ class TestDatabaseManager:
         """Test summary calculation when all temperatures are identical."""
         run_id = await db_manager.create_run(25.0, "heating")
         identical_temp = 22.5
-        
+
         for _ in range(5):
             await db_manager.record_temperature(run_id, identical_temp)
-            
+
         summary = await db_manager.get_run_summary(run_id)
-        
-        assert summary[5] == identical_temp  # min_temp
-        assert summary[6] == identical_temp  # max_temp
-        assert summary[7] == identical_temp  # avg_temp
-        assert summary[8] == 5              # reading_count
+
+        assert summary[5] == "main"          # sensor_id (new column)
+        assert summary[6] == identical_temp  # min_temp
+        assert summary[7] == identical_temp  # max_temp
+        assert summary[8] == identical_temp  # avg_temp
+        assert summary[9] == 5               # reading_count
 
     async def test_close_database_connection(self, temp_db_path):
         """Test that database connections are properly closed."""
