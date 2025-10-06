@@ -83,9 +83,9 @@ async def get_dual_sensor_page():
                     dual_sensor_connection_ui(state.found_devices, sensor_manager),
                     id="dual-sensor-container"
                 ),
-                
+
                 # Enhanced monitoring controls
-                dual_monitoring_controls(),
+                dual_monitoring_controls(monitoring_active=state.dual_monitoring if hasattr(state, 'dual_monitoring') else False),
                 notification_controls(state.notifications_enabled),
                 
                 cls="container"
@@ -859,6 +859,89 @@ def register_routes(rt):
         # Return updated UI
         return dual_sensor_connection_ui(state.found_devices, state.sensor_manager)
 
+    @rt("/connect-all-sensors")
+    async def post(session=None):
+        """Connect all available sensors in dual sensor mode"""
+        logger.info("Connecting all available sensors")
+
+        try:
+            if not state.found_devices:
+                logger.warning("No devices found to connect")
+                return dual_sensor_connection_ui([], state.sensor_manager)
+
+            if state.sensor_manager is None:
+                state.sensor_manager = SensorManager()
+
+            # Get list of connected sensor IDs
+            connected_sensors = set(state.sensor_manager.state.get_connected_sensors())
+
+            # Get devices already in use
+            used_devices = set()
+            for sensor_id in ["sensor_1", "sensor_2"]:
+                if sensor_id in connected_sensors:
+                    sensor_device = state.sensor_manager.sensors.get(sensor_id)
+                    if sensor_device and hasattr(sensor_device, 'name'):
+                        for i, device in enumerate(state.found_devices):
+                            if device.name == sensor_device.name:
+                                used_devices.add(i)
+                                break
+
+            # Connect sensors to first available devices
+            sensor_ids = ["sensor_1", "sensor_2"]
+            available_device_indices = [i for i in range(len(state.found_devices)) if i not in used_devices]
+
+            for sensor_id in sensor_ids:
+                if sensor_id in connected_sensors:
+                    logger.info(f"{sensor_id} already connected, skipping")
+                    continue
+
+                if not available_device_indices:
+                    logger.info("No more available devices to connect")
+                    break
+
+                device_idx = available_device_indices.pop(0)
+                device = state.found_devices[device_idx]
+
+                logger.info(f"Connecting {sensor_id} to {device.name}")
+                connected_device = await safe_connect(device)
+
+                if connected_device:
+                    state.sensor_manager.sensors[sensor_id] = connected_device
+                    state.sensor_manager.state.sensors[sensor_id] = connected_device
+                    state.sensor_manager.state.set_connection_state(sensor_id, "connected")
+                    state.sensor_manager.state.sensor_names[sensor_id] = device.name
+                    logger.info(f"Successfully connected {sensor_id}")
+
+        except Exception as e:
+            logger.error(f"Error connecting all sensors: {str(e)}", exc_info=True)
+
+        return dual_sensor_connection_ui(state.found_devices, state.sensor_manager)
+
+    @rt("/disconnect-all-sensors")
+    async def post(session=None):
+        """Disconnect all sensors in dual sensor mode"""
+        logger.info("Disconnecting all sensors")
+
+        try:
+            if state.sensor_manager:
+                # Get all connected sensor IDs
+                connected_sensors = list(state.sensor_manager.state.get_connected_sensors())
+
+                for sensor_id in connected_sensors:
+                    sensor = state.sensor_manager.sensors.get(sensor_id)
+                    if sensor:
+                        logger.info(f"Disconnecting {sensor_id}")
+                        await sensor.disconnect()
+                        state.sensor_manager.sensors.pop(sensor_id, None)
+                        state.sensor_manager.state.sensors.pop(sensor_id, None)
+                        state.sensor_manager.state.set_connection_state(sensor_id, "disconnected")
+                        logger.info(f"Disconnected {sensor_id}")
+
+        except Exception as e:
+            logger.error(f"Error disconnecting all sensors: {str(e)}", exc_info=True)
+
+        return dual_sensor_connection_ui(state.found_devices, state.sensor_manager)
+
     @rt("/sensor-set-target/{sensor_id}")
     async def post(sensor_id: str, target_temp: float, session=None):
         """Set target temperature for a sensor in dual sensor mode"""
@@ -873,8 +956,59 @@ def register_routes(rt):
             error_msg = f"Error setting target for {sensor_id}: {str(e)}"
             logger.error(error_msg, exc_info=True)
 
-        # Return the updated temperature display for this sensor
-        return Div(f"Target set to {target_temp}°C", id=f"{sensor_id}-temp-display")
+        # Get current temperature for display
+        current_temp = state.sensor_manager.state.current_temps.get(sensor_id) if state.sensor_manager else None
+
+        # Return updated temperature display with temporary visual feedback
+        temp_display = P(
+            f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
+            style="font-size: 2.5rem; font-weight: bold; margin: 0; text-align: center;"
+        )
+
+        target_form = Form(
+            Div(
+                Input(
+                    type="number",
+                    step="0.1",
+                    name="target_temp",
+                    value=str(target_temp),
+                    placeholder="25.0",
+                    style="width: 80px; display: inline-block; margin-right: 0.5rem;"
+                ),
+                Button(
+                    "✓ Set",  # Checkmark shows success
+                    type="submit",
+                    cls="primary",
+                    style="padding: 0.25rem 0.5rem; font-size: 0.875rem;",
+                    id=f"{sensor_id}-set-button"
+                ),
+                style="display: flex; align-items: center; gap: 0.5rem;"
+            ),
+            hx_post=f"/sensor-set-target/{sensor_id}",
+            hx_target=f"#{sensor_id}-temp-display"
+        )
+
+        # Add script to revert button text after 1 second
+        script = Script(f"""
+            setTimeout(() => {{
+                const btn = document.getElementById('{sensor_id}-set-button');
+                if (btn) {{
+                    btn.textContent = 'Set';
+                }}
+            }}, 1000);
+        """)
+
+        return Div(
+            temp_display,
+            Div(
+                Label("Target:", style="font-size: 0.875rem; margin-right: 0.5rem;"),
+                target_form,
+                style="display: flex; align-items: center; justify-content: center; margin-top: 0.5rem;"
+            ),
+            script,
+            id=f"{sensor_id}-temp-display",
+            style="text-align: center; margin-bottom: 1rem;"
+        )
 
     @rt("/start-dual-monitoring")
     async def post():
@@ -883,13 +1017,17 @@ def register_routes(rt):
             state.dual_monitoring = True
             task = asyncio.create_task(monitor_dual_sensors())
             state.add_task(task)
-            
-            # Return the initial dual temperature display
-            return dual_temp_monitor_ui(
-                sensor1_temp=state.sensor_manager.state.current_temps.get("sensor_1"),
-                sensor1_target=state.sensor_manager.state.target_temps.get("sensor_1"),
-                sensor2_temp=state.sensor_manager.state.current_temps.get("sensor_2"),
-                sensor2_target=state.sensor_manager.state.target_temps.get("sensor_2"),
+
+            # Return updated controls and temperature display
+            return Div(
+                dual_monitoring_controls(monitoring_active=True),
+                dual_temp_monitor_ui(
+                    sensor1_temp=state.sensor_manager.state.current_temps.get("sensor_1"),
+                    sensor1_target=state.sensor_manager.state.target_temps.get("sensor_1"),
+                    sensor2_temp=state.sensor_manager.state.current_temps.get("sensor_2"),
+                    sensor2_target=state.sensor_manager.state.target_temps.get("sensor_2"),
+                ),
+                id="dual-monitoring-status"
             )
         return Div("Need to connect at least two sensors to start monitoring.", id="dual-monitoring-status")
 
@@ -897,7 +1035,11 @@ def register_routes(rt):
     async def post():
         """Stop dual sensor monitoring"""
         state.dual_monitoring = False
-        return Div("Dual monitoring stopped.", id="dual-monitoring-status")
+        return Div(
+            dual_monitoring_controls(monitoring_active=False),
+            P("Dual monitoring stopped."),
+            id="dual-monitoring-status"
+        )
 
     @rt("/unified-temperature-stream")
     async def get():

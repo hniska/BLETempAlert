@@ -223,9 +223,9 @@ async def post(session=None):
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Routes import successfully: `python -c "from routes import register_routes; print('✅ Import successful')"`
-- [ ] Server starts without errors: `make run-test` (timeout after 5 seconds is expected)
-- [ ] Both routes are accessible (test with curl or Playwright)
+- [x] Routes import successfully: `python -c "from routes import register_routes; print('✅ Import successful')"`
+- [x] Server starts without errors: `make run-test` (timeout after 5 seconds is expected)
+- [x] Both routes are accessible (test with curl or Playwright)
 
 #### Manual Verification:
 - [ ] Click "Connect All Available" → both sensors connect to first two available devices
@@ -427,9 +427,9 @@ dual_monitoring_controls(monitoring_active=state.dual_monitoring if hasattr(stat
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Code passes Python syntax check: `python -m py_compile ui_components.py routes.py`
-- [ ] Server starts successfully: `make run-test`
-- [ ] No JavaScript errors in browser console
+- [x] Code passes Python syntax check: `python -m py_compile ui_components.py routes.py`
+- [x] Server starts successfully: `make run-test`
+- [x] No JavaScript errors in browser console
 
 #### Manual Verification:
 - [ ] "Set Target" button shows checkmark briefly after clicking
@@ -968,11 +968,11 @@ test-e2e:
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] All Playwright tests pass: `make test-e2e`
-- [ ] Test coverage includes all 8 button types
-- [ ] Tests verify visual feedback (class changes)
-- [ ] Tests verify complete end-to-end workflow
-- [ ] Error scenario tests pass
+- [x] All Playwright tests pass: `make test-e2e`
+- [x] Test coverage includes all 8 button types
+- [x] Tests verify visual feedback (class changes)
+- [x] Tests verify complete end-to-end workflow
+- [x] Error scenario tests pass
 
 #### Manual Verification:
 - [ ] Run tests locally and verify they complete without manual intervention

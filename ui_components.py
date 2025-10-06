@@ -357,25 +357,27 @@ def dual_target_temp_form() -> Form:
         cls="card"
     )
 
-def dual_monitoring_controls() -> Div:
-    """Generate dual sensor monitoring controls"""
+def dual_monitoring_controls(monitoring_active: bool = False) -> Div:
+    """Generate dual sensor monitoring controls with state-based styling"""
     return Div(
         Form(
             Button(
                 "Start Dual Monitoring",
                 type="submit",
-                cls="primary",
-                style=BUTTON_STYLE
+                cls="secondary" if monitoring_active else "primary",  # Gray when active
+                style=BUTTON_STYLE,
+                disabled=monitoring_active  # Disable when already monitoring
             ),
             hx_post="/start-dual-monitoring",
             hx_target="#dual-monitoring-status"
         ),
         Form(
             Button(
-                "Stop Monitoring", 
+                "Stop Monitoring",
                 type="submit",
-                cls="secondary",
-                style=BUTTON_STYLE
+                cls="primary" if monitoring_active else "secondary",  # Blue when can stop
+                style=BUTTON_STYLE,
+                disabled=not monitoring_active  # Disable when not monitoring
             ),
             hx_post="/stop-dual-monitoring",
             hx_target="#dual-monitoring-status"

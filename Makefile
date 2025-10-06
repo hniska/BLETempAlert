@@ -1,4 +1,4 @@
-.PHONY: run run-test start start-test stop status clean help demo-start demo-stop demo-status
+.PHONY: run run-test start start-test stop status clean help demo-start demo-stop demo-status test-e2e
 
 # PID file for process management
 PID_FILE = temp_monitor.pid
@@ -21,6 +21,7 @@ help:
 	@echo "  demo-start   - Start the unified demo in test mode (background, with Mock sensors)"
 	@echo "  demo-stop    - Stop the unified demo"
 	@echo "  demo-status  - Check if unified demo is running"
+	@echo "  test-e2e     - Run Playwright end-to-end tests"
 	@echo "  help         - Show this help message"
 
 # Create required directories and run the application (foreground)
@@ -157,3 +158,10 @@ demo-status:
 		echo "Cleaning up stale PID file"; \
 		rm -f $(DEMO_PID_FILE); \
 	fi
+
+# Run Playwright end-to-end tests
+test-e2e:
+	@echo "Installing Playwright browsers if needed..."
+	@playwright install chromium --with-deps || true
+	@echo "Running end-to-end tests..."
+	pytest tests/e2e/test_dual_sensor_workflow.py -v -m e2e
