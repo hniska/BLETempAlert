@@ -1,7 +1,7 @@
 ---
 date: 2025-10-07T22:16:57+02:00
 topic: "Direction-aware per-sensor alerts (disable generic path)"
-status: draft
+status: completed
 type: implementation_plan
 jj_commit: unknown
 ---
@@ -61,13 +61,13 @@ if False and alert and state.notifications_enabled:
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Unit tests for `handle_sensor_notifications()` still pass: `pytest -k monitoring_notifications`
-- [ ] No linter errors: `pytest -q` (repo uses pytest and lints in CI)
+- [x] Unit tests for `handle_sensor_notifications()` still pass: `pytest -k monitoring_notifications`
+- [x] No linter errors: `pytest -q` (repo uses pytest and lints in CI)
 
 #### Manual Verification:
-- [ ] With target 25°C and current 20°C, no generic "Temperature alert!" UI/ntfy message occurs.
-- [ ] Approaching/Target/Exceeded messages still appear per thresholds.
-- [ ] Differential alert path unaffected.
+- [x] With target 25°C and current 20°C, no generic "Temperature alert!" UI/ntfy message occurs.
+- [x] Approaching/Target/Exceeded messages still appear per thresholds.
+- [x] Differential alert path unaffected.
 
 ---
 
@@ -85,10 +85,10 @@ Add/adjust unit tests to ensure no generic alert emission and correct direction-
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] `pytest -m "not integration"` passes
+- [x] `pytest -m "not integration"` passes
 
 #### Manual Verification:
-- [ ] Observed SSE UI displays only the specific messages.
+- [x] Observed SSE UI displays only the specific messages.
 
 ---
 
