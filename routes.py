@@ -180,6 +180,12 @@ def register_routes(rt):
                             cls="margin-bottom",
                             sse_swap="message"
                         ),
+                        # Hidden div to listen for ui-alert events via htmx-sse
+                        Div(
+                            id="alert-receiver",
+                            style="display:none;",
+                            sse_swap="ui-alert"
+                        ),
                         hx_ext="sse",
                         sse_connect="/temperature-stream",
                     ),

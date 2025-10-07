@@ -70,8 +70,9 @@ async def monitor_temperature():
                                     f"temp_diff: {temp_diff}, target: {state.target_temp}, "
                                     f"last_notification_temp: {last_notification_temp}")
                         
-                        # Target temperature reached (within 0.5°C)
-                        if temp_diff <= 0.5 and (last_notification_temp is None or abs(temperature - last_notification_temp) > 0.5):
+                        # Target temperature reached (within configured threshold)
+                        target_reached_threshold = state.config_manager.threshold_config.target_reached
+                        if temp_diff <= target_reached_threshold and (last_notification_temp is None or abs(temperature - last_notification_temp) > target_reached_threshold):
                             logger.info("Sending target reached notification")
                             success = await state.notification_manager.send_notification(
                                 message=f"Target temperature reached: {temperature:.1f}°C",
@@ -89,8 +90,8 @@ async def monitor_temperature():
                                 "message": f"Target temperature reached! Current: {temperature:.1f}°C"
                             }
                             
-                        # Approaching target (within 2.0°C)
-                        elif temp_diff <= 2.0 and temp_diff > 0.5 and (last_notification_temp is None or abs(temperature - last_notification_temp) > 1.0):
+                        # Approaching target (within configured threshold)
+                        elif temp_diff <= state.config_manager.threshold_config.approaching and temp_diff > target_reached_threshold and (last_notification_temp is None or abs(temperature - last_notification_temp) > 1.0):
                             await state.notification_manager.send_notification(
                                 message=f"Approaching target temperature! Current: {temperature:.1f}°C",
                                 title="Temperature Warning",
@@ -103,8 +104,8 @@ async def monitor_temperature():
                                 "message": f"Approaching target temperature! Current: {temperature:.1f}°C"
                             }
                             
-                        # Temperature exceeded target by more than 2.0°C
-                        elif temperature > state.target_temp + 2.0 and (last_notification_temp is None or temperature - last_notification_temp > 2.0):
+                        # Temperature exceeded target by more than configured threshold
+                        elif temperature > state.target_temp + state.config_manager.threshold_config.exceeded and (last_notification_temp is None or temperature - last_notification_temp > state.config_manager.threshold_config.exceeded):
                             await state.notification_manager.send_notification(
                                 message=f"Temperature exceeded target by {(temperature - state.target_temp):.1f}°C! Current: {temperature:.1f}°C",
                                 title="Temperature Alert",
@@ -396,7 +397,7 @@ async def monitor_sensors():
                             sensor_id=sensor_id,
                             current_temp=temperature,
                             target_temp=target_temp,
-                            threshold=2.0,  # Alert if >2°C from target
+                            threshold=state.config_manager.threshold_config.alert_threshold,
                             direction=direction
                         )
 
@@ -433,7 +434,7 @@ async def monitor_sensors():
                     if len(temps) >= 2:
                         differential_alert = state.alert_manager.check_differential_alert(
                             temperatures=temps,
-                            max_difference=5.0  # TODO: Make configurable
+                            max_difference=state.config_manager.threshold_config.differential
                         )
                         if differential_alert and state.notifications_enabled:
                             await state.notification_manager.send_notification(
@@ -489,8 +490,9 @@ async def handle_sensor_notifications(
     temp_diff = abs(temperature - target_temp)
     sensor_name = state.sensor_state.sensor_names.get(sensor_id, sensor_id)
 
-    # Target temperature reached (within 0.5°C)
-    if temp_diff <= 0.5 and (last_notification_temp is None or abs(temperature - last_notification_temp) > 0.5):
+    # Target temperature reached (within configured threshold)
+    target_reached_threshold = state.config_manager.threshold_config.target_reached
+    if temp_diff <= target_reached_threshold and (last_notification_temp is None or abs(temperature - last_notification_temp) > target_reached_threshold):
         await state.notification_manager.send_notification(
             message=f"{sensor_name}: Target temperature reached: {temperature:.1f}°C",
             title="Temperature Alert",
@@ -504,8 +506,8 @@ async def handle_sensor_notifications(
         }
         return temperature
 
-    # Approaching target (within 2.0°C)
-    elif temp_diff <= 2.0 and temp_diff > 0.5 and (last_notification_temp is None or abs(temperature - last_notification_temp) > 1.0):
+    # Approaching target (within configured threshold)
+    elif temp_diff <= state.config_manager.threshold_config.approaching and temp_diff > target_reached_threshold and (last_notification_temp is None or abs(temperature - last_notification_temp) > 1.0):
         await state.notification_manager.send_notification(
             message=f"{sensor_name}: Approaching target temperature! Current: {temperature:.1f}°C",
             title="Temperature Warning",
@@ -519,8 +521,8 @@ async def handle_sensor_notifications(
         }
         return temperature
 
-    # Temperature exceeded target by more than 2.0°C
-    elif temperature > target_temp + 2.0 and (last_notification_temp is None or temperature - last_notification_temp > 2.0):
+    # Temperature exceeded target by more than configured threshold
+    elif temperature > target_temp + state.config_manager.threshold_config.exceeded and (last_notification_temp is None or temperature - last_notification_temp > state.config_manager.threshold_config.exceeded):
         await state.notification_manager.send_notification(
             message=f"{sensor_name}: Temperature exceeded target by {(temperature - target_temp):.1f}°C! Current: {temperature:.1f}°C",
             title="Temperature Alert",

@@ -77,6 +77,26 @@ class DisplayConfig:
     """Display configuration settings"""
     maximized_font_size: str = "40vh"  # Default if not specified in config
 
+@dataclass
+class ThresholdConfig:
+    """Configuration for notification thresholds"""
+    target_reached: float = 0.5
+    approaching: float = 2.0
+    exceeded: float = 2.0
+    alert_threshold: float = 2.0
+    differential: float = 5.0
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'ThresholdConfig':
+        """Create ThresholdConfig from dictionary"""
+        return cls(
+            target_reached=data.get('target_reached', 0.5),
+            approaching=data.get('approaching', 2.0),
+            exceeded=data.get('exceeded', 2.0),
+            alert_threshold=data.get('alert_threshold', 2.0),
+            differential=data.get('differential', 5.0)
+        )
+
 class ConfigManager:
     """Manages application configuration using TOML format"""
     
@@ -96,8 +116,9 @@ class ConfigManager:
         self._raw_config: dict = {}  # Store the raw config
         self._load_config()
         
-        # Add display config
+        # Add display and threshold configs
         self.display_config = self._load_display_config()
+        self.threshold_config = self._load_threshold_config()
         
     def _load_config(self) -> None:
         """Load configuration from TOML file
@@ -124,6 +145,11 @@ class ConfigManager:
         return DisplayConfig(
             maximized_font_size=display_config.get('maximized_font_size', "40vh")
         )
+
+    def _load_threshold_config(self) -> ThresholdConfig:
+        """Load threshold configuration from config file"""
+        threshold_config = self._raw_config.get('thresholds', {})
+        return ThresholdConfig.from_dict(threshold_config)
 
     def update_ntfy_config(self, **kwargs) -> None:
         """Update ntfy configuration with provided values
