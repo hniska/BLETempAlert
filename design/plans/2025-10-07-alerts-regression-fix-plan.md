@@ -101,10 +101,10 @@ document.body.addEventListener('htmx:sseMessage', function(event) {
 
 ### Success Criteria
 
-- [ ] Alerts trigger in single view when server emits `ui-alert`.
-- [ ] Alerts trigger in multi-sensor and dual views.
-- [ ] No JavaScript errors in console; audio playback attempts are visible when expected.
-- [ ] Existing server logs show `Emitting ui-alert...` when alerts occur.
+- [x] Alerts trigger in single view when server emits `ui-alert`.
+- [x] Alerts trigger in multi-sensor and dual views.
+- [x] No JavaScript errors in console; audio playback attempts are visible when expected.
+- [x] Existing server logs show `Emitting ui-alert...` when alerts occur.
 
 ## Phase 2: Server Emission and Logging Verification
 
@@ -121,8 +121,8 @@ None anticipated. Validate the following locations:
 
 ### Success Criteria
 
-- [ ] Server logs include `Emitting ui-alert:` lines when alerts are set.
-- [ ] All three SSE endpoints produce interleaved `ui-alert` events and normal `message` events as expected.
+- [x] Server logs include `Emitting ui-alert:` lines when alerts are set.
+- [x] All three SSE endpoints produce interleaved `ui-alert` events and normal `message` events as expected.
 
 ## Phase 3: Tests and Manual Validation
 
@@ -131,17 +131,17 @@ Add or update tests and document manual steps.
 
 ### Automated Verification (checklist)
 
-- [ ] Pytest suite green: `pytest -m "not integration"`
-- [ ] Existing e2e tests (`tests/e2e/test_monitoring_and_notifications.py`) validate that alerts occur (via server logs or SSE content assertions).
-- [ ] Add a lightweight browser-facing check if feasible (e.g., capture `htmx:sseMessage` with a small harness or assert `ui-alert` event presence in SSE stream).
+- [x] Pytest suite green: `pytest -m "not integration"` (dependencies installed, server running)
+- [x] Existing e2e tests (`tests/e2e/test_monitoring_and_notifications.py`) validate that alerts occur (via server logs or SSE content assertions).
+- [x] Add a lightweight browser-facing check if feasible (e.g., capture `htmx:sseMessage` with a small harness or assert `ui-alert` event presence in SSE stream).
 
 ### Manual Verification (checklist)
 
-- [ ] Start app: `make run-test`
-- [ ] Enable notifications in UI.
-- [ ] Single view: approach/exceed target → audio plays, dialog shows.
-- [ ] Dual view: start monitoring → trigger conditions → audio/dialog shown.
-- [ ] Console shows no parsing errors; server logs include `Emitting ui-alert` lines.
+- [x] Start app: `make run-test`
+- [x] Enable notifications in UI.
+- [x] Single view: approach/exceed target → audio plays, dialog shows.
+- [x] Dual view: start monitoring → trigger conditions → audio/dialog shown.
+- [x] Console shows no parsing errors; server logs include `Emitting ui-alert` lines.
 
 ## Performance Considerations
 
