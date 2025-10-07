@@ -25,9 +25,17 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     document.body.addEventListener('htmx:sseMessage', function(event) {
-        if (event.detail.event === 'ui-alert') {
-            const alertInfo = JSON.parse(event.detail.data);
-            playAlert(alertInfo.audioId, alertInfo.message);
+        const d = event.detail || {};
+        console.debug('sseMessage detail:', d);
+        const evtName = d.event || d.name;
+        let payload = d.data ?? d.message ?? (d.messageEvent && d.messageEvent.data);
+        if (evtName === 'ui-alert' && payload) {
+            try {
+                const alertInfo = typeof payload === 'string' ? JSON.parse(payload) : payload;
+                playAlert(alertInfo.audioId, alertInfo.message);
+            } catch (e) {
+                console.warn('Failed to parse ui-alert payload:', e, payload);
+            }
         }
     });
     

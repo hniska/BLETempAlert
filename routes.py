@@ -546,6 +546,7 @@ def register_routes(rt):
                             if state.ui_alert:
                                 alert_info = state.ui_alert
                                 state.ui_alert = None  # Clear the alert
+                                logger.info(f"Emitting ui-alert: {alert_info}")
                                 yield format_sse_event(
                                     "ui-alert",
                                     json.dumps(alert_info)
@@ -676,6 +677,7 @@ def register_routes(rt):
                         if state.ui_alert:
                             alert_info = state.ui_alert
                             state.ui_alert = None  # Clear the alert
+                            logger.info(f"Emitting ui-alert: {alert_info}")
                             yield format_sse_event("ui-alert", json.dumps(alert_info))
 
                         yield sse_message(html_content)
@@ -718,6 +720,13 @@ def register_routes(rt):
                                 sensor2_temp=sensor_2_temp,
                                 sensor2_target=sensor_2_target,
                             )
+
+                            # Check for UI alerts
+                            if state.ui_alert:
+                                alert_info = state.ui_alert
+                                state.ui_alert = None
+                                logger.info(f"Emitting ui-alert (dual): {alert_info}")
+                                yield format_sse_event("ui-alert", json.dumps(alert_info))
 
                             yield sse_message(html_content)
                         else:

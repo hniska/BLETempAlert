@@ -73,8 +73,8 @@ document.body.addEventListener('htmx:sseMessage', function(event) {
 ```
 
 ### Success Criteria:
-- [ ] Alerts trigger in single view when server emits `ui-alert`.
-- [ ] Console shows `sseMessage detail:` with expected fields.
+- [x] Alerts trigger in single view when server emits `ui-alert`.
+- [x] Console shows `sseMessage detail:` with expected fields.
 
 ## Phase 2: Dual Stream `ui-alert` Emission
 
@@ -97,7 +97,7 @@ if state.ui_alert:
 ```
 
 ### Success Criteria:
-- [ ] Dual view receives `ui-alert` and plays audio/dialog.
+- [x] Dual view receives `ui-alert` and plays audio/dialog.
 
 ## Phase 3: Emission Logging for Observability
 
@@ -115,7 +115,7 @@ logger.info(f"Emitting ui-alert: {alert_info}")
 ```
 
 ### Success Criteria:
-- [ ] Logs include emission lines correlating with alerts.
+- [x] Logs include emission lines correlating with alerts.
 
 ## Testing Strategy
 
