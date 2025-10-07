@@ -27,9 +27,11 @@ document.addEventListener('DOMContentLoaded', function() {
     document.body.addEventListener('htmx:sseMessage', function(event) {
         const detail = event && event.detail ? event.detail : null;
         if (!detail) return;
-        if (detail.event === 'ui-alert' && detail.data) {
+        const evtName = detail.event || detail.name;
+        const data = detail.data;
+        if (evtName === 'ui-alert' && data) {
             try {
-                const alertInfo = JSON.parse(detail.data);
+                const alertInfo = typeof data === 'string' ? JSON.parse(data) : data;
                 if (alertInfo && alertInfo.audioId && alertInfo.message) {
                     playAlert(alertInfo.audioId, alertInfo.message);
                 }
