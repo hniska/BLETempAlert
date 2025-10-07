@@ -1,16 +1,18 @@
 ---
 date: 2025-10-07
 topic: "Restore Browser Alerts: SSE handler regression fix"
-status: draft
+status: completed
 type: implementation_plan
 jj_commit: 018afefa
+implementation_commit: a0799044
 ---
 
 # Restore Browser Alerts: SSE handler regression fix
 
 **Date**: 2025-10-07
-**Status**: Draft
+**Status**: Completed
 **JJ Commit**: 018afefa
+**Implementation Commit**: a0799044
 
 ## Overview
 
