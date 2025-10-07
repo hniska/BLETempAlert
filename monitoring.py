@@ -80,12 +80,14 @@ async def monitor_temperature():
                                 priority="default"
                             )
                             logger.info(f"Notification sent successfully: {success}")
-                            if success:
-                                last_notification_temp = temperature
-                                state.ui_alert = {
-                                    "audioId": "temp-alert",
-                                    "message": f"Target temperature reached! Current: {temperature:.1f}°C"
-                                }
+                            if not success:
+                                logger.warning("Target reached notification failed to send; raising local alert anyway")
+
+                            last_notification_temp = temperature
+                            state.ui_alert = {
+                                "audioId": "temp-alert",
+                                "message": f"Target temperature reached! Current: {temperature:.1f}°C"
+                            }
                             
                         # Approaching target (within 2.0°C)
                         elif temp_diff <= 2.0 and temp_diff > 0.5 and (last_notification_temp is None or abs(temperature - last_notification_temp) > 1.0):
@@ -187,9 +189,12 @@ async def monitor_dual_sensors():
             logger.info(f"Started run {run_id} for sensor {sensor_id}")
         
         # Monitoring loop
-        while (hasattr(state, 'dual_monitoring') and state.dual_monitoring and 
+        while (hasattr(state, 'dual_monitoring') and state.dual_monitoring and
                not state._shutdown_event.is_set()):
             try:
+                # Get current connected sensors (create snapshot to avoid dict iteration errors)
+                connected_sensors = list(state.sensor_manager.state.get_connected_sensors())
+
                 # Read temperatures from all connected sensors concurrently
                 tasks = []
                 for sensor_id in connected_sensors:

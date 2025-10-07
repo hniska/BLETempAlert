@@ -12,11 +12,12 @@ from starlette.responses import StreamingResponse
 
 from state_manager import state, SensorManager, AlertManager
 from ui_components import (
-    temp_monitor_ui, dual_temp_monitor_ui, device_connection_ui,
-    monitoring_controls, status_dialog, maximize_controls,
-    dual_sensor_mode_controls, notification_controls, dual_target_temp_form,
-    dual_sensor_connection_ui, dual_monitoring_controls, multi_sensor_grid_ui,
-    sensor_management_ui
+    temp_monitor_ui, dual_temp_monitor_ui, dual_temp_displays_content,
+    device_connection_ui, monitoring_controls, status_dialog, maximize_controls,
+    dual_sensor_mode_controls, notification_controls, single_target_temp_form,
+    dual_target_temp_form, dual_sensor_connection_ui, dual_monitoring_controls,
+    multi_sensor_grid_ui, sensor_management_ui, alert_audio_elements,
+    alert_dialog
 )
 from device_utils import create_ble_device, safe_scan, safe_connect
 from monitoring import monitor_temperature, monitor_dual_sensors, monitor_sensors
@@ -39,14 +40,55 @@ def sse_message(content) -> str:
 
 def format_sse_event(event: str, data: str) -> str:
     """Format a server-sent event according to the SSE spec with proper chunked encoding"""
-    message = [
-        f"event: {event}",
-        f"data: {data}",
-        f"id: {datetime.now().timestamp()}",
-        "retry: 15000",  # Optional retry interval
-        ""  # Blank line to indicate the end of the message
-    ]
-    return "\n".join(message) + "\n\n"
+    if not isinstance(data, str):
+        data = str(data)
+
+    payload_lines = data.splitlines()
+    if not payload_lines:
+        payload_lines = [""]
+
+    message = [f"event: {event}"]
+    message.extend(f"data: {line}" for line in payload_lines)
+    message.append(f"id: {datetime.now().timestamp()}")
+    message.append("retry: 15000")  # Optional retry interval
+    message.extend(["", ""])  # Blank line to indicate the end of the message
+
+    return "\n".join(message)
+
+def render_dual_monitoring_section(sensor_manager: Optional[SensorManager]) -> Div:
+    """Render the dual monitoring controls along with current status"""
+    monitoring_active = bool(getattr(state, 'dual_monitoring', False))
+    has_required_sensors = (
+        sensor_manager is not None
+        and len(sensor_manager.state.get_connected_sensors()) >= 2
+    )
+
+    if monitoring_active and has_required_sensors:
+        status_body = dual_temp_monitor_ui(
+            sensor1_temp=sensor_manager.state.current_temps.get("sensor_1"),
+            sensor1_target=sensor_manager.state.target_temps.get("sensor_1"),
+            sensor2_temp=sensor_manager.state.current_temps.get("sensor_2"),
+            sensor2_target=sensor_manager.state.target_temps.get("sensor_2"),
+            sensor1_name=sensor_manager.state.sensor_names.get("sensor_1", "Sensor 1"),
+            sensor2_name=sensor_manager.state.sensor_names.get("sensor_2", "Sensor 2")
+        )
+    else:
+        if not has_required_sensors:
+            message = "Need to connect at least two sensors to start monitoring."
+        else:
+            message = "Dual monitoring is stopped. Start monitoring to view live temperatures."
+        status_body = P(message)
+
+    return Div(
+        dual_monitoring_controls(monitoring_active=monitoring_active and has_required_sensors),
+        Div(
+            status_body,
+            cls="card",
+            id="dual-monitoring-status"
+        ),
+        id="dual-monitoring-container"
+    )
+
 
 async def get_dual_sensor_page():
     """Dual sensor page route"""
@@ -71,6 +113,8 @@ async def get_dual_sensor_page():
         Link(rel="stylesheet", href="/static/css/style.css"),
         Script(src="https://unpkg.com/htmx.org@1.9.6"),
         Script(src="https://unpkg.com/htmx-ext-sse@2.2.1/sse.js"),
+        *alert_audio_elements(),
+        alert_dialog(),
         Main(
             Section(
                 H2("Dual Sensor Temperature Monitor"),
@@ -84,13 +128,14 @@ async def get_dual_sensor_page():
                     id="dual-sensor-container"
                 ),
 
-                # Enhanced monitoring controls
-                dual_monitoring_controls(monitoring_active=state.dual_monitoring if hasattr(state, 'dual_monitoring') else False),
+                # Enhanced monitoring controls and display
+                render_dual_monitoring_section(sensor_manager),
                 notification_controls(state.notifications_enabled),
                 
                 cls="container"
             )
-        )
+        ),
+        Script(src="/static/js/main.js")
     )
 
 def register_routes(rt):
@@ -113,44 +158,8 @@ def register_routes(rt):
             Link(rel="stylesheet", href="/static/css/style.css"),
             Script(src="https://unpkg.com/htmx.org@1.9.6"),
             Script(src="https://unpkg.com/htmx-ext-sse@2.2.1/sse.js"),
-            # Add audio elements with different alert types
-            Audio(
-                id="temp-alert",
-                src="/static/alarm.mp3",
-                style="display: none",
-                preload="auto"
-            ),
-            Audio(
-                id="temp-warning",
-                src="/static/rooster.mp3", 
-                style="display: none",
-                preload="auto"
-            ),
-            # Add alert dialog
-            Dialog(  # Using PicoCSS dialog instead of custom modal
-                Article(  # PicoCSS article for content grouping
-                    H3("Temperature Alert!"),
-                    P(id="alert-message"),
-                    Div(
-                        Button(
-                            "Dismiss",
-                            id="dismiss-alert",
-                            cls="primary",
-                            style="width: 250px; height: 40px; line-height: 1; padding: 0;"
-                        ),
-                        Button(
-                            "Mute Alerts",
-                            id="mute-alerts",
-                            cls="secondary",
-                            style="width: 250px; height: 40px; line-height: 1; padding: 0;"
-                        ),
-                        cls="grid",  # PicoCSS grid
-                        style="gap: 0.5rem;"  # Add gap between alert buttons
-                    )
-                ),
-                id="alert-dialog",
-                role="alertdialog"
-            ),
+            *alert_audio_elements(),
+            alert_dialog(),
             Main(
                 Section(
                     device_list_content,
@@ -178,7 +187,7 @@ def register_routes(rt):
                     maximize_controls(),
                     dual_sensor_mode_controls(),
                     notification_controls(state.notifications_enabled),
-                    dual_target_temp_form(),
+                    single_target_temp_form(),
                     monitoring_controls(),
                     cls="controls-container",
                 ),
@@ -508,42 +517,55 @@ def register_routes(rt):
         async def real_event_generator():
             last_temp = None
             logger.info("Real event generator starting")
-            
+
             try:
-                while state.monitoring and not state._shutdown_event.is_set():
+                while not state._shutdown_event.is_set():
                     try:
-                        # Create local copies under lock to prevent resource leaks
-                        async with state.lock:
-                            current_temp = state.current_temp
-                            target_temp = state.target_temp
-                            last_update = state.last_update
-                            error_msg = state.error_message
-                        
-                        logger.info(f"Current temp: {current_temp}°C {last_update} {error_msg}")
-                        
-                        # Generate the updated display HTML outside the lock
-                        display = temp_monitor_ui(
-                            current_temp=current_temp,
-                            target_temp=target_temp,
-                            last_update=last_update,
-                            error_message=error_msg
-                        )
-                        
-                        # Convert the display to HTML FT component
-                        html_content = Article(display)
-                        
-                        # Check for UI alerts
-                        if state.ui_alert:
-                            alert_info = state.ui_alert
-                            state.ui_alert = None  # Clear the alert
-                            yield format_sse_event(
-                                "ui-alert", 
-                                json.dumps(alert_info)
+                        if state.monitoring:
+                            # Create local copies under lock to prevent resource leaks
+                            async with state.lock:
+                                current_temp = state.current_temp
+                                target_temp = state.target_temp
+                                last_update = state.last_update
+                                error_msg = state.error_message
+
+                            logger.info(f"Current temp: {current_temp}°C {last_update} {error_msg}")
+
+                            # Generate the updated display HTML outside the lock
+                            display = temp_monitor_ui(
+                                current_temp=current_temp,
+                                target_temp=target_temp,
+                                last_update=last_update,
+                                error_message=error_msg
                             )
-                        
-                        yield sse_message(html_content)
+
+                            # Convert the display to HTML FT component
+                            html_content = Article(display)
+
+                            # Check for UI alerts
+                            if state.ui_alert:
+                                alert_info = state.ui_alert
+                                state.ui_alert = None  # Clear the alert
+                                yield format_sse_event(
+                                    "ui-alert",
+                                    json.dumps(alert_info)
+                                )
+
+                            yield sse_message(html_content)
+                        else:
+                            # Send idle frame when monitoring is stopped
+                            idle_display = temp_monitor_ui(
+                                current_temp=None,
+                                target_temp=state.target_temp,
+                                last_update=None,
+                                error_message=None
+                            )
+                            yield sse_message(Article(idle_display))
+                            await asyncio.sleep(2)
+                            continue
+
                         await asyncio.sleep(2)
-                        
+
                     except asyncio.CancelledError:
                         logger.info("Real generator cancelled")
                         break
@@ -675,31 +697,38 @@ def register_routes(rt):
     async def get():
         """SSE endpoint for dual sensor temperature updates"""
         logger.info("Dual sensor SSE endpoint called")
-        
+
         async def dual_event_generator():
             try:
                 while not state._shutdown_event.is_set():
                     try:
-                        if (state.sensor_manager and 
+                        if (state.sensor_manager and
                             hasattr(state, 'dual_monitoring') and state.dual_monitoring):
-                            
-                            sensor_1_temp = state.sensor_manager.state.current_temps.get("sensor_1")
-                            sensor_2_temp = state.sensor_manager.state.current_temps.get("sensor_2")
-                            sensor_1_target = state.sensor_manager.state.target_temps.get("sensor_1")
-                            sensor_2_target = state.sensor_manager.state.target_temps.get("sensor_2")
-                            
-                            # Generate updated temperature displays
-                            html_content = dual_temp_monitor_ui(
+
+                            async with state.lock:
+                                sensor_1_temp = state.sensor_manager.state.current_temps.get("sensor_1")
+                                sensor_2_temp = state.sensor_manager.state.current_temps.get("sensor_2")
+                                sensor_1_target = state.sensor_manager.state.target_temps.get("sensor_1")
+                                sensor_2_target = state.sensor_manager.state.target_temps.get("sensor_2")
+
+                            # Generate updated temperature displays (just the grid, not the full component)
+                            html_content = dual_temp_displays_content(
                                 sensor1_temp=sensor_1_temp,
                                 sensor1_target=sensor_1_target,
                                 sensor2_temp=sensor_2_temp,
                                 sensor2_target=sensor_2_target,
                             )
-                            
+
                             yield sse_message(html_content)
-                        
+                        else:
+                            # Send idle frame when monitoring is stopped
+                            idle_content = dual_temp_displays_content(None, None, None, None)
+                            yield sse_message(idle_content)
+                            await asyncio.sleep(2)
+                            continue
+
                         await asyncio.sleep(1)
-                        
+
                     except asyncio.CancelledError:
                         logger.info("Dual sensor generator cancelled")
                         break
@@ -746,12 +775,15 @@ def register_routes(rt):
     async def post(maximized: Optional[str] = None):
         """Handle toggling maximized state"""
         state.maximized = maximized == "on"
-        return Article(  # Wrap the UI in Article to match SSE updates
-            temp_monitor_ui(
-                state.current_temp,
-                state.target_temp,
-                state.last_update,
-                state.error_message
+        # Match the HTML structure: <div><article>content</article></div>
+        return Div(
+            Article(  # Wrap the UI in Article to match SSE updates
+                temp_monitor_ui(
+                    state.current_temp,
+                    state.target_temp,
+                    state.last_update,
+                    state.error_message
+                )
             )
         )
 
@@ -1018,28 +1050,15 @@ def register_routes(rt):
             task = asyncio.create_task(monitor_dual_sensors())
             state.add_task(task)
 
-            # Return updated controls and temperature display
-            return Div(
-                dual_monitoring_controls(monitoring_active=True),
-                dual_temp_monitor_ui(
-                    sensor1_temp=state.sensor_manager.state.current_temps.get("sensor_1"),
-                    sensor1_target=state.sensor_manager.state.target_temps.get("sensor_1"),
-                    sensor2_temp=state.sensor_manager.state.current_temps.get("sensor_2"),
-                    sensor2_target=state.sensor_manager.state.target_temps.get("sensor_2"),
-                ),
-                id="dual-monitoring-status"
-            )
-        return Div("Need to connect at least two sensors to start monitoring.", id="dual-monitoring-status")
+            # Re-render the monitoring section with live display
+            return render_dual_monitoring_section(state.sensor_manager)
+        return render_dual_monitoring_section(state.sensor_manager)
 
     @rt("/stop-dual-monitoring")
     async def post():
         """Stop dual sensor monitoring"""
         state.dual_monitoring = False
-        return Div(
-            dual_monitoring_controls(monitoring_active=False),
-            P("Dual monitoring stopped."),
-            id="dual-monitoring-status"
-        )
+        return render_dual_monitoring_section(state.sensor_manager)
 
     @rt("/unified-temperature-stream")
     async def get():

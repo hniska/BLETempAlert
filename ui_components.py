@@ -53,6 +53,52 @@ def temp_monitor_ui(
         cls="container"
     )
 
+
+def alert_audio_elements() -> List[Audio]:
+    """Reusable hidden audio elements for alerts"""
+    return [
+        Audio(
+            id="temp-alert",
+            src="/static/alarm.mp3",
+            style="display: none",
+            preload="auto"
+        ),
+        Audio(
+            id="temp-warning",
+            src="/static/rooster.mp3",
+            style="display: none",
+            preload="auto"
+        )
+    ]
+
+
+def alert_dialog() -> Dialog:
+    """Reusable alert dialog for temperature notifications"""
+    return Dialog(
+        Article(
+            H3("Temperature Alert!"),
+            P(id="alert-message"),
+            Div(
+                Button(
+                    "Dismiss",
+                    id="dismiss-alert",
+                    cls="primary",
+                    style=BUTTON_STYLE
+                ),
+                Button(
+                    "Mute Alerts",
+                    id="mute-alerts",
+                    cls="secondary",
+                    style=BUTTON_STYLE
+                ),
+                cls="grid",
+                style="gap: 0.5rem;"
+            )
+        ),
+        id="alert-dialog",
+        role="alertdialog"
+    )
+
 def maximize_controls() -> Form:
     """Generate maximize checkbox control"""
     return Form(
@@ -268,58 +314,96 @@ def dual_sensor_connection_ui(devices: List[Any], manager: Optional[Any] = None)
         id="dual-sensor-connection"
     )
 
+def dual_temp_displays_content(sensor1_temp: Optional[float], sensor1_target: Optional[float],
+                               sensor2_temp: Optional[float], sensor2_target: Optional[float],
+                               sensor1_name: str = "Sensor 1", sensor2_name: str = "Sensor 2") -> Div:
+    """Generate just the dual sensor temperature display grid (for SSE updates)"""
+
+    temp_font_size = (
+        state.config_manager.display_config.maximized_font_size
+        if state.maximized else "4rem"
+    )
+
+    return Div(
+        # Sensor 1 display
+        Article(
+            H4(sensor1_name),
+            P(
+                f"{sensor1_temp:.1f}°C" if sensor1_temp is not None else "N/A",
+                style=f"font-size: {temp_font_size}; font-weight: bold; margin: 0; text-align: center;",
+                id="sensor-1-temp-value"
+            ),
+            P(
+                f"Target: {sensor1_target:.1f}°C" if sensor1_target is not None else "No target set",
+                style="font-size: 1rem; color: var(--muted-color); text-align: center;"
+            ),
+            cls="card",
+            style="text-align: center;",
+            id="sensor-1-temp-display"
+        ),
+        # Sensor 2 display
+        Article(
+            H4(sensor2_name),
+            P(
+                f"{sensor2_temp:.1f}°C" if sensor2_temp is not None else "N/A",
+                style=f"font-size: {temp_font_size}; font-weight: bold; margin: 0; text-align: center;",
+                id="sensor-2-temp-value"
+            ),
+            P(
+                f"Target: {sensor2_target:.1f}°C" if sensor2_target is not None else "No target set",
+                style="font-size: 1rem; color: var(--muted-color); text-align: center;"
+            ),
+            cls="card",
+            style="text-align: center;",
+            id="sensor-2-temp-display"
+        ),
+        cls="grid",
+        style="grid-template-columns: 1fr 1fr; gap: 1rem;",
+        id="dual-temp-displays"
+    )
+
 def dual_temp_monitor_ui(sensor1_temp: Optional[float], sensor1_target: Optional[float],
                         sensor2_temp: Optional[float], sensor2_target: Optional[float],
                         sensor1_name: str = "Sensor 1", sensor2_name: str = "Sensor 2") -> Div:
-    """Generate dual sensor temperature monitor UI"""
-    
-    temp_font_size = (
-        state.config_manager.display_config.maximized_font_size 
-        if state.maximized else "4rem"
-    )
-    
+    """Generate dual sensor temperature monitor UI (for initial render)"""
+
     return Div(
         H3("Temperature Monitoring"),
         Div(
-            # Sensor 1 display
-            Article(
-                H4(sensor1_name),
-                P(
-                    f"{sensor1_temp:.1f}°C" if sensor1_temp is not None else "N/A",
-                    style=f"font-size: {temp_font_size}; font-weight: bold; margin: 0; text-align: center;",
-                    id="sensor-1-temp-value"
-                ),
-                P(
-                    f"Target: {sensor1_target:.1f}°C" if sensor1_target is not None else "No target set",
-                    style="font-size: 1rem; color: var(--muted-color); text-align: center;"
-                ),
-                cls="card",
-                style="text-align: center;",
-                id="sensor-1-temp-display"
+            dual_temp_displays_content(
+                sensor1_temp, sensor1_target,
+                sensor2_temp, sensor2_target,
+                sensor1_name, sensor2_name
             ),
-            # Sensor 2 display
-            Article(
-                H4(sensor2_name),
-                P(
-                    f"{sensor2_temp:.1f}°C" if sensor2_temp is not None else "N/A",
-                    style=f"font-size: {temp_font_size}; font-weight: bold; margin: 0; text-align: center;",
-                    id="sensor-2-temp-value"
-                ),
-                P(
-                    f"Target: {sensor2_target:.1f}°C" if sensor2_target is not None else "No target set",
-                    style="font-size: 1rem; color: var(--muted-color); text-align: center;"
-                ),
-                cls="card",
-                style="text-align: center;",
-                id="sensor-2-temp-display"
-            ),
-            cls="grid",
-            style="grid-template-columns: 1fr 1fr; gap: 1rem;",
-            id="dual-temp-displays"
+            id="dual-temp-display-container",
+            sse_swap="message"
         ),
-        # Add SSE connection for real-time updates
-        Script(src="/static/js/dual_sensor.js"),
+        hx_ext="sse",
+        sse_connect="/dual-temperature-stream",
         id="dual-temperature-display"
+    )
+
+def single_target_temp_form() -> Form:
+    """Generate single sensor target temperature form"""
+    return Form(
+        H4("Set Target Temperature"),
+        Input(
+            type="number",
+            step="0.1",
+            name="target_temp",
+            placeholder="25.0",
+            value=str(state.target_temp) if state.target_temp else "25.0",
+            style=BUTTON_STYLE
+        ),
+        Button(
+            "Set Target",
+            type="submit",
+            cls="primary",
+            style=BUTTON_STYLE
+        ),
+        hx_post="/set-target",
+        hx_target="#temperature-display",
+        cls="card"
     )
 
 def dual_target_temp_form() -> Form:
@@ -330,7 +414,7 @@ def dual_target_temp_form() -> Form:
             Label("Sensor 1 Target (°C)"),
             Input(
                 type="number",
-                step="0.1", 
+                step="0.1",
                 name="sensor1_target",
                 placeholder="25.0",
                 style=BUTTON_STYLE
@@ -339,7 +423,7 @@ def dual_target_temp_form() -> Form:
             Input(
                 type="number",
                 step="0.1",
-                name="sensor2_target", 
+                name="sensor2_target",
                 placeholder="30.0",
                 style=BUTTON_STYLE
             ),
@@ -369,7 +453,8 @@ def dual_monitoring_controls(monitoring_active: bool = False) -> Div:
                 disabled=monitoring_active  # Disable when already monitoring
             ),
             hx_post="/start-dual-monitoring",
-            hx_target="#dual-monitoring-status"
+            hx_target="#dual-monitoring-container",
+            hx_swap="outerHTML"
         ),
         Form(
             Button(
@@ -380,9 +465,9 @@ def dual_monitoring_controls(monitoring_active: bool = False) -> Div:
                 disabled=not monitoring_active  # Disable when not monitoring
             ),
             hx_post="/stop-dual-monitoring",
-            hx_target="#dual-monitoring-status"
+            hx_target="#dual-monitoring-container",
+            hx_swap="outerHTML"
         ),
-        Div(id="dual-monitoring-status"),
         cls="card"
     )
 

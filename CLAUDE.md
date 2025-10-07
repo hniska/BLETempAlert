@@ -38,3 +38,4 @@
   - ✅ make status - Shows server is running
   - ✅ make stop - Stops the server
   - ✅ Server responds to HTTP requests on port 5001
+- to start and stop the test version use the make targets use the make targets, make start-test and make stop
