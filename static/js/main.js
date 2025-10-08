@@ -1,4 +1,7 @@
 
+// ABOUTME: Browser UI logic for alerts and keyboard handlers.
+// ABOUTME: Integrates with HTMX SSE to surface alert dialogs or test toasts.
+
 document.addEventListener('DOMContentLoaded', function() {
     console.log('=== MAIN.JS LOADED ===');
     console.log('HTMX version:', typeof htmx !== 'undefined' ? htmx.version : 'NOT LOADED');
@@ -10,6 +13,10 @@ document.addEventListener('DOMContentLoaded', function() {
     function playAlert(audioId, message) {
         console.log('playAlert called:', { audioId, message, alertsMuted });
         if (alertsMuted) return;
+        if (window.TEST && window.TEST.noBlockingDialogs) {
+            showTestToast(message);
+            return;
+        }
         
         const audio = document.getElementById(audioId);
         const alertMessage = document.getElementById('alert-message');
@@ -22,6 +29,26 @@ document.addEventListener('DOMContentLoaded', function() {
             alertMessage.textContent = message;
             alertDialog.showModal();
         }
+    }
+
+    function showTestToast(message) {
+        let toast = document.getElementById('test-toast');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'test-toast';
+            toast.setAttribute('data-testid', 'alert-toast');
+            toast.setAttribute('data-visible', '0');
+            toast.setAttribute('aria-live', 'polite');
+            toast.style.cssText = 'position:fixed;top:20px;right:20px;background:#333;color:white;padding:10px;border-radius:4px;z-index:9999;display:none;';
+            document.body.appendChild(toast);
+        }
+        toast.textContent = message;
+        toast.style.display = 'block';
+        toast.setAttribute('data-visible', '1');
+        setTimeout(() => {
+            toast.setAttribute('data-visible', '0');
+            toast.style.display = 'none';
+        }, 2000);
     }
 
     function stopAllAlerts() {

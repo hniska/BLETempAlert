@@ -20,9 +20,8 @@ path = "data/temperature_logs.db"
 maximized_font_size = "25vh"
 
 [thresholds]
-# Temperature difference thresholds for notifications
-target_reached = 0.5      # Within this many degrees of target = "reached"
-approaching = 2.0         # Within this many degrees of target = "approaching" 
-exceeded = 2.0            # More than this many degrees above target = "exceeded"
-alert_threshold = 2.0     # General alert threshold for unified monitoring
-differential = 5.0        # Max difference between sensors before differential alert
+target_reached = 0.5
+approaching = 2.0
+exceeded = 2.0
+alert_threshold = 2.0
+differential = 5.0

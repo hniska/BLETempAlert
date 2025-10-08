@@ -2,12 +2,19 @@ import asyncio
 import logging
 from typing import Any, Optional
 
+"""
+ABOUTME: Device utilities for initializing and interacting with PASCO devices.
+ABOUTME: Provides test-mode switches and safe scan/connect wrappers.
+"""
+
 from asyncpascodevice import AsyncPASCODevice
 
 logger = logging.getLogger(__name__)
 
 TEST_MODE: bool = False
 DeviceClass = None
+TEST_SSE_INTERVAL: float = 2.0  # default production cadence; tests may override
+TEST_SSE_COUNT: int = 0  # 0 means unlimited; tests may set small finite count
 
 
 def initialize_device_class(test_mode: bool = False) -> None:
@@ -28,6 +35,17 @@ def initialize_device_class(test_mode: bool = False) -> None:
     else:
         DeviceClass = AsyncPASCODevice
         logger.info(f"Initialized real device class: {DeviceClass.__name__}")
+
+def configure_test_mode(test_mode: bool) -> None:
+    """Configure test mode and retain deterministic SSE hints for E2E.
+    Production logic should ignore TEST_SSE_* unless explicitly consulted.
+    """
+    global TEST_MODE
+    TEST_MODE = test_mode
+    if TEST_MODE:
+        logger.info("Test mode enabled; deterministic SSE hints available")
+    else:
+        logger.info("Production mode active")
 
 
 async def create_ble_device() -> Any:

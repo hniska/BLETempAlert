@@ -3,6 +3,7 @@
 # PID file for process management
 PID_FILE = temp_monitor.pid
 LOG_FILE = temp_monitor.log
+PYTHON = /home/hniska/stash.tail-f.com/BLETempAlertWeb/venv/bin/python
 
 # Demo PID file for unified demo
 DEMO_PID_FILE = unified_demo.pid
@@ -22,17 +23,20 @@ help:
 	@echo "  demo-stop    - Stop the unified demo"
 	@echo "  demo-status  - Check if unified demo is running"
 	@echo "  test-e2e     - Run Playwright end-to-end tests"
+	@echo "  test-fast    - Run unit tests only (no E2E)"
+	@echo "  test-full    - Run all tests including E2E"
+	@echo "  playwright-install - Install Playwright browsers"
 	@echo "  help         - Show this help message"
 
 # Create required directories and run the application (foreground)
 run:
 	mkdir -p data logs
-	python main.py
+	$(PYTHON) main.py
 
 # Run with test mode (foreground, no physical sensor needed)
 run-test:
 	mkdir -p data logs
-	python main.py --test-mode
+	$(PYTHON) main.py --test-mode
 
 # Start the application in background
 start:
@@ -42,7 +46,7 @@ start:
 		exit 1; \
 	fi
 	mkdir -p data logs
-	nohup python main.py > $(LOG_FILE) 2>&1 & echo $$! > $(PID_FILE)
+	nohup $(PYTHON) main.py > $(LOG_FILE) 2>&1 & echo $$! > $(PID_FILE)
 	@echo "Temperature monitor started in background (PID: $$(cat $(PID_FILE)))"
 	@echo "Log file: $(LOG_FILE)"
 	@echo "Use 'make stop' to stop or 'make status' to check status"
@@ -55,7 +59,7 @@ start-test:
 		exit 1; \
 	fi
 	mkdir -p data logs
-	nohup python main.py --test-mode > $(LOG_FILE) 2>&1 & echo $$! > $(PID_FILE)
+	nohup $(PYTHON) main.py --test-mode > $(LOG_FILE) 2>&1 & echo $$! > $(PID_FILE)
 	@echo "Temperature monitor started in test mode (PID: $$(cat $(PID_FILE)))"
 	@echo "Log file: $(LOG_FILE)"
 	@echo "Use 'make stop' to stop or 'make status' to check status"
@@ -114,7 +118,7 @@ demo-start:
 		echo "Use 'make demo-stop' first or 'make demo-status' to check"; \
 		exit 1; \
 	fi
-	nohup python unified_demo.py --test-mode > $(DEMO_LOG_FILE) 2>&1 & echo $$! > $(DEMO_PID_FILE)
+	nohup $(PYTHON) unified_demo.py --test-mode > $(DEMO_LOG_FILE) 2>&1 & echo $$! > $(DEMO_PID_FILE)
 	@echo "Unified demo started in test mode (PID: $$(cat $(DEMO_PID_FILE)))"
 	@echo "Server URL: http://localhost:8000"
 	@echo "Log file: $(DEMO_LOG_FILE)"
@@ -162,6 +166,16 @@ demo-status:
 # Run Playwright end-to-end tests
 test-e2e:
 	@echo "Installing Playwright browsers if needed..."
-	@playwright install chromium --with-deps || true
-	@echo "Running end-to-end tests..."
-	pytest tests/e2e/test_dual_sensor_workflow.py -v -m e2e
+	@$(PYTHON) -m playwright install chromium || true
+	@echo "Running end-to-end tests (server managed by fixtures)..."
+	$(PYTHON) -m pytest tests/e2e/ -v -m e2e
+
+playwright-install:
+	@echo "Installing Playwright browsers..."
+	$(PYTHON) -m playwright install chromium
+
+test-fast:
+	$(PYTHON) -m pytest tests/unit/ -v -m "not e2e"
+
+test-full: playwright-install
+	$(PYTHON) -m pytest tests/ -v

@@ -11,6 +11,7 @@ import logging
 from starlette.responses import StreamingResponse
 
 from state_manager import state, SensorManager, AlertManager
+from device_utils import TEST_MODE as GLOBAL_TEST_MODE
 from ui_components import (
     temp_monitor_ui, dual_temp_monitor_ui, dual_temp_displays_content,
     device_connection_ui, monitoring_controls, status_dialog, maximize_controls,
@@ -140,7 +141,7 @@ async def get_dual_sensor_page():
 
 def register_routes(rt):
     @rt("/")
-    async def get(session):
+    async def get(session, test: bool = False, no_dialogs: bool = False):
         """Main page route"""
         
         # Check if dual sensor mode is enabled
@@ -153,6 +154,7 @@ def register_routes(rt):
             state.connected_device_index
         )
 
+        test_mode_active = bool(test) or GLOBAL_TEST_MODE
         return Titled(
             "Temperature Monitor",
             Link(rel="stylesheet", href="/static/css/style.css"),
@@ -200,7 +202,8 @@ def register_routes(rt):
                 cls="container"
             ),
             # Add back the alert handling JavaScript
-            Script(src="/static/js/main.js")
+            Script(src="/static/js/main.js"),
+            Script(f"window.TEST = {{ enabled: {str(test_mode_active).lower()}, noBlockingDialogs: {str(bool(no_dialogs) and test_mode_active).lower()} }};") if test_mode_active else ""
         )
 
 

@@ -10,3 +10,6 @@ python-fasthtml==0.10.1
 sqlite_minutils
 IPython
 pywin32; platform_system=="Windows"
+pytest-playwright==0.4.4
+playwright==1.40.0
+pytest-timeout==2.3.1

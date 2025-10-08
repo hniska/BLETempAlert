@@ -1,4 +1,7 @@
-"""Unified routing for simplified temperature monitoring application."""
+"""
+ABOUTME: Unified FastHTML routes for the temperature monitoring application.
+ABOUTME: Serves UI, SSE stream, and HTMX endpoints for sensors and alerts.
+"""
 from fasthtml.common import *
 from starlette.responses import StreamingResponse
 import asyncio
@@ -68,12 +71,14 @@ def create_unified_routes(app: FastHTML):
     """Create unified routes for the application."""
     
     @app.get("/")
-    def main_page():
+    def main_page(test: bool = False, no_dialogs: bool = False):
         """Single unified page that adapts to sensor configuration."""
         if app_state is None:
             return error_state("Application not initialized")
         
         try:
+            test_mode_active = bool(test)
+            no_blocking_dialogs = bool(no_dialogs) and test_mode_active
             return Html(
                 Head(
                     Title("Temperature Monitor"),
@@ -84,7 +89,7 @@ def create_unified_routes(app: FastHTML):
                     # HTMX for dynamic updates
                     Script(src="https://unpkg.com/htmx.org@1.9.12/dist/htmx.min.js"),
                     # Enhanced SSE implementation with comprehensive logging
-                    Script("""
+                    Script(f"""
                         function setupSSE() {
                             console.log('🔧 [SSE] Starting setup...');
                             console.log('🔧 [SSE] Document ready state:', document.readyState);
@@ -146,6 +151,7 @@ def create_unified_routes(app: FastHTML):
                             window._sseDebug = {
                                 eventSource: eventSource,
                                 sensorGrid: sensorGrid,
+                                testMode: {str(test_mode_active).lower()},
                                 testUpdate: function(htmlContent) {
                                     console.log('🧪 [SSE] Testing manual update...');
                                     sensorGrid.innerHTML = htmlContent || '<div>Test content</div>';
@@ -213,6 +219,7 @@ def create_unified_routes(app: FastHTML):
                             setupSSE();
                             setupHTMXTriggers();
                         }
+                        {("window.TEST = { enabled: true, noBlockingDialogs: " + ("true" if no_blocking_dialogs else "false") + " };" ) if test_mode_active else ""}
                     """),
                     # Custom CSS for responsive design
                     Style("""

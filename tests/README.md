@@ -63,26 +63,42 @@ pytest tests/unit/test_database_manager.py -v
 
 ### End-to-End Tests
 
-E2E tests require a running test server and test the full application workflow.
+E2E tests require a running test server and test the full application workflow using Playwright for browser automation.
 
 ```bash
+# Install Playwright browsers (first time only)
+python -m playwright install chromium --with-deps
+
 # Run all e2e tests (will start/stop server automatically)
-pytest tests/e2e/ -v
+make test-e2e
+
+# Or run directly with pytest
+pytest tests/e2e/ -v -m e2e
 
 # Run only monitoring e2e tests
 pytest tests/e2e/test_monitoring_and_notifications.py -v
 
-# Run only UI workflow tests
+# Run only UI workflow tests (Playwright)
 pytest tests/e2e/test_dual_sensor_workflow.py -v
+
+# Run with visible browser (for debugging)
+pytest tests/e2e/ -v --headed
 ```
 
 **E2E tests cover:**
 - Temperature monitoring with simulated devices
 - SSE (Server-Sent Events) updates
-- Notification system integration
+- HTMX interactions and UI updates
+- Browser alerts and notifications
 - Database persistence
 - Complete user workflows
 - Error scenarios
+
+**Playwright Configuration:**
+- Tests run in headless Chromium by default
+- Traces, screenshots, and videos captured only on failure
+- Artifacts saved to `test-results/` directory
+- Test mode enabled via `?test=1` query parameter for deterministic behavior
 
 ### Running Specific Test Categories
 

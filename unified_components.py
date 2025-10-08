@@ -388,7 +388,8 @@ def dashboard_sensor_grid(state: UnifiedSensorState) -> Div:
     return Div(
         *sensor_cards,
         id="dashboard-sensor-grid",
-        style=grid_style
+        style=grid_style,
+        **{"data-testid": "sensor-grid"}
     )
 
 
