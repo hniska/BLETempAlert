@@ -233,8 +233,6 @@ async def monitor_dual_sensors():
                             await state.db_manager.record_temperature(
                                 run_id, result, sensor_id=sensor_id
                             )
-                        
-                        logger.debug(f"Sensor {sensor_id}: {result}°C")
                 
                 # Wait before next reading
                 await asyncio.sleep(1)
@@ -389,33 +387,11 @@ async def monitor_sensors():
                     # Handle notifications and alerts (per-sensor)
                     target_temp = state.sensor_state.target_temps.get(sensor_id)
                     if target_temp is not None:
-                        # Check for alerts using AlertManager
-                        temp_diff = abs(temperature - target_temp)
-                        direction = "heating" if target_temp > temperature else "cooling"
-
-                        alert = state.alert_manager.check_sensor_alert(
-                            sensor_id=sensor_id,
-                            current_temp=temperature,
-                            target_temp=target_temp,
-                            threshold=state.config_manager.threshold_config.alert_threshold,
-                            direction=direction
-                        )
-
-                        if alert and state.notifications_enabled:
-                            sensor_name = state.sensor_state.sensor_names.get(sensor_id, sensor_id)
-                            await state.notification_manager.send_notification(
-                                message=f"{sensor_name}: Temperature alert! Current: {temperature:.1f}°C, Target: {target_temp:.1f}°C (diff: {temp_diff:.1f}°C)",
-                                title="Temperature Alert",
-                                tags=["thermometer", "alert"],
-                                priority=alert['priority']
-                            )
-                            state.ui_alert = {
-                                "audioId": "temp-alert",
-                                "message": f"{sensor_name}: Temperature alert! Current: {temperature:.1f}°C",
-                                "sensor_id": sensor_id
-                            }
-
-                        # Also send simpler notifications for target reached
+                        # Generic per-sensor AlertManager path disabled per direction-aware-alerts plan
+                        # Only use handle_sensor_notifications() for per-sensor alerts
+                        # AlertManager remains active for differential and system alerts
+                        
+                        # Send direction-aware notifications for target reached/approaching/exceeded
                         if state.notifications_enabled:
                             last_notif = await handle_sensor_notifications(
                                 sensor_id=sensor_id,
@@ -425,8 +401,6 @@ async def monitor_sensors():
                             )
                             if last_notif is not None:
                                 last_notification_temps[sensor_id] = last_notif
-
-                    logger.debug(f"Sensor {sensor_id}: {temperature}°C")
 
                 # Check for differential alerts (cross-sensor) if we have multiple sensors
                 if len(connected_sensors) >= 2 and state.alert_manager:

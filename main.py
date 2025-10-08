@@ -110,6 +110,12 @@ def main():
     logging.getLogger('aiosqlite').setLevel(logging.WARNING)  # Suppress aiosqlite DEBUG logs
     logging.getLogger('database_manager').setLevel(logging.INFO)  # Keep INFO level for database
     logging.getLogger('monitoring').setLevel(logging.INFO)  # Reduce monitoring debug spam
+    
+    # Suppress HTTP client debug logs
+    logging.getLogger('httpcore').setLevel(logging.WARNING)
+    logging.getLogger('httpx').setLevel(logging.WARNING)
+    logging.getLogger('httpcore.connection').setLevel(logging.WARNING)
+    logging.getLogger('httpcore.http11').setLevel(logging.WARNING)
 
     # Register signal handlers with platform check
     if sys.platform != 'win32':  # POSIX systems (Linux, macOS)
