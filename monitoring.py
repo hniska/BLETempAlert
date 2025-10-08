@@ -267,7 +267,10 @@ async def monitor_sensors():
     # Per-sensor error tracking
     error_counts: Dict[str, int] = {}
     MAX_ERRORS = 3
-    last_notification_temps: Dict[str, Optional[float]] = {}
+
+    # Per-sensor alert state tracking (NEW)
+    approaching_alerted: Dict[str, bool] = {}
+    target_alerted: Dict[str, bool] = {}
 
     try:
         # Ensure database is initialized
@@ -303,7 +306,8 @@ async def monitor_sensors():
             state.sensor_state.start_sensor_run(sensor_id, run_id)
             logger.info(f"Started run {run_id} for sensor {sensor_id}")
             error_counts[sensor_id] = 0
-            last_notification_temps[sensor_id] = None
+            approaching_alerted[sensor_id] = False
+            target_alerted[sensor_id] = False
 
         # Main monitoring loop
         while state.monitoring and not state._shutdown_event.is_set():
@@ -391,16 +395,17 @@ async def monitor_sensors():
                         # Only use handle_sensor_notifications() for per-sensor alerts
                         # AlertManager remains active for differential and system alerts
                         
-                        # Send direction-aware notifications for target reached/approaching/exceeded
+                        # Send direction-aware notifications for target reached/approaching
                         if state.notifications_enabled:
-                            last_notif = await handle_sensor_notifications(
-                                sensor_id=sensor_id,
-                                temperature=temperature,
-                                target_temp=target_temp,
-                                last_notification_temp=last_notification_temps.get(sensor_id)
-                            )
-                            if last_notif is not None:
-                                last_notification_temps[sensor_id] = last_notif
+                            # Call simplified notification handler
+                            approaching_alerted[sensor_id], target_alerted[sensor_id] = \
+                                await handle_sensor_notifications(
+                                    sensor_id=sensor_id,
+                                    temperature=temperature,
+                                    target_temp=target_temp,
+                                    approaching_alerted=approaching_alerted.get(sensor_id, False),
+                                    target_alerted=target_alerted.get(sensor_id, False)
+                                )
 
                 # Check for differential alerts (cross-sensor) if we have multiple sensors
                 if len(connected_sensors) >= 2 and state.alert_manager:
@@ -448,66 +453,61 @@ async def handle_sensor_notifications(
     sensor_id: str,
     temperature: float,
     target_temp: float,
-    last_notification_temp: Optional[float]
-) -> Optional[float]:
-    """Handle notifications for a single sensor
+    approaching_alerted: bool,
+    target_alerted: bool
+) -> tuple[bool, bool]:
+    """Handle notifications for a single sensor with two-state logic
 
     Args:
         sensor_id: ID of the sensor
         temperature: Current temperature
         target_temp: Target temperature
-        last_notification_temp: Temperature at last notification
+        approaching_alerted: Whether approaching alert has been sent
+        target_alerted: Whether target alert has been sent
 
     Returns:
-        Updated last_notification_temp if notification was sent, None otherwise
+        Tuple of (approaching_alerted, target_alerted) flags
     """
     temp_diff = abs(temperature - target_temp)
     sensor_name = state.sensor_state.sensor_names.get(sensor_id, sensor_id)
 
-    # Target temperature reached (within configured threshold)
     target_reached_threshold = state.config_manager.threshold_config.target_reached
-    if temp_diff <= target_reached_threshold and (last_notification_temp is None or abs(temperature - last_notification_temp) > target_reached_threshold):
-        await state.notification_manager.send_notification(
-            message=f"{sensor_name}: Target temperature reached: {temperature:.1f}°C",
-            title="Temperature Alert",
-            tags=["thermometer", "target-reached"],
-            priority="default"
-        )
-        state.ui_alert = {
-            "audioId": "temp-alert",
-            "message": f"{sensor_name}: Target temperature reached! Current: {temperature:.1f}°C",
-            "sensor_id": sensor_id
-        }
-        return temperature
+    approaching_threshold = state.config_manager.threshold_config.approaching
 
-    # Approaching target (within configured threshold)
-    elif temp_diff <= state.config_manager.threshold_config.approaching and temp_diff > target_reached_threshold and (last_notification_temp is None or abs(temperature - last_notification_temp) > 1.0):
-        await state.notification_manager.send_notification(
-            message=f"{sensor_name}: Approaching target temperature! Current: {temperature:.1f}°C",
-            title="Temperature Warning",
-            tags=["thermometer", "approaching"],
-            priority="low"
-        )
-        state.ui_alert = {
-            "audioId": "temp-warning",
-            "message": f"{sensor_name}: Approaching target temperature! Current: {temperature:.1f}°C",
-            "sensor_id": sensor_id
-        }
-        return temperature
+    # State 2: Target Reached (within 0.5°C)
+    if temp_diff <= target_reached_threshold:
+        if not target_alerted:
+            await state.notification_manager.send_notification(
+                message=f"{sensor_name}: Target temperature reached: {temperature:.1f}°C",
+                title="Temperature Alert",
+                tags=["thermometer", "target-reached"],
+                priority="default"
+            )
+            state.ui_alert = {
+                "audioId": "temp-alert",
+                "message": f"{sensor_name}: Target temperature reached! Current: {temperature:.1f}°C",
+                "sensor_id": sensor_id
+            }
+            # Reset approaching flag when target is reached
+            return False, True
+        return approaching_alerted, target_alerted
 
-    # Temperature exceeded target by more than configured threshold
-    elif temperature > target_temp + state.config_manager.threshold_config.exceeded and (last_notification_temp is None or temperature - last_notification_temp > state.config_manager.threshold_config.exceeded):
-        await state.notification_manager.send_notification(
-            message=f"{sensor_name}: Temperature exceeded target by {(temperature - target_temp):.1f}°C! Current: {temperature:.1f}°C",
-            title="Temperature Alert",
-            tags=["thermometer", "exceeded"],
-            priority="high"
-        )
-        state.ui_alert = {
-            "audioId": "temp-alert",
-            "message": f"{sensor_name}: Temperature exceeded target by {(temperature - target_temp):.1f}°C! Current: {temperature:.1f}°C",
-            "sensor_id": sensor_id
-        }
-        return temperature
+    # State 1: Approaching Target (within 2.0°C, but more than 0.5°C away)
+    elif temp_diff <= approaching_threshold:
+        if not approaching_alerted:
+            await state.notification_manager.send_notification(
+                message=f"{sensor_name}: Approaching target temperature! Current: {temperature:.1f}°C",
+                title="Temperature Warning",
+                tags=["thermometer", "approaching"],
+                priority="low"
+            )
+            state.ui_alert = {
+                "audioId": "temp-warning",
+                "message": f"{sensor_name}: Approaching target temperature! Current: {temperature:.1f}°C",
+                "sensor_id": sensor_id
+            }
+            return True, target_alerted
+        return approaching_alerted, target_alerted
 
-    return None
+    # Too far from target - no alert
+    return approaching_alerted, target_alerted

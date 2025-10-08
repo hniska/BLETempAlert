@@ -9,13 +9,13 @@ jj_commit: d0b07f0fa440acb5709a2dbf1adf0043210f4c74
 # BDD Scenarios for Temperature Alert System - Main Application
 
 ## Overview
-These Behavior Driven Development scenarios describe the actual behavior of the main application's temperature alert system. The system uses `state.ui_alert` for browser-based alerts (audio + dialog) and `AlertManager` for cooldown tracking.
+These Behavior Driven Development scenarios describe the actual behavior of the main application's temperature alert system. The system uses `state.ui_alert` for browser-based alerts (audio + dialog) with simplified two-state logic (approaching warning, target reached alarm).
 
 **Key Components:**
-- `monitoring.py:handle_sensor_notifications()` - Generates UI alerts based on temperature thresholds
-- `state_manager.py:AlertManager` - Manages cooldown periods (60 seconds default)
+- `monitoring.py:handle_sensor_notifications()` - Generates UI alerts based on temperature thresholds with per-sensor flag tracking
 - `static/js/main.js:playAlert()` - Handles browser audio and dialog display
 - `routes.py:/temperature-stream` - Emits SSE `ui-alert` events to browser
+- `config/config.toml:[audio]` - Configurable audio files for approaching and target alerts
 
 ## Feature: Temperature Threshold Alerts
 
@@ -26,6 +26,8 @@ These Behavior Driven Development scenarios describe the actual behavior of the 
 **When** the sensor reports a temperature of 24.8°C (within 0.5°C of target)
 **Then** a notification should be sent via ntfy with message "{sensor_name}: Target temperature reached: 24.8°C"
 **And** `state.ui_alert` should be set with audioId "temp-alert" and message "{sensor_name}: Target temperature reached! Current: 24.8°C"
+**And** the `target_alerted` flag should be set to true
+**And** the `approaching_alerted` flag should be reset to false
 **And** the SSE stream should emit a `ui-alert` event
 **And** the browser should play the "temp-alert" audio (unless muted)
 **And** the alert dialog should appear with the message (unless muted or in test mode)
@@ -35,24 +37,23 @@ These Behavior Driven Development scenarios describe the actual behavior of the 
 **And** the approaching threshold is configured to 2.0°C (default)
 **And** the target_reached threshold is 0.5°C
 **And** notifications are enabled
+**And** approaching alert has not been sent yet
 **When** the sensor reports a temperature of 23.5°C (between 0.5°C and 2.0°C from target)
 **Then** a notification should be sent via ntfy with message "{sensor_name}: Approaching target temperature! Current: 23.5°C"
 **And** `state.ui_alert` should be set with audioId "temp-warning" and message "{sensor_name}: Approaching target temperature! Current: 23.5°C"
+**And** the `approaching_alerted` flag should be set to true
 **And** the SSE stream should emit a `ui-alert` event
 **And** the browser should play the "temp-warning" audio (unless muted)
 **And** the alert dialog should appear with the message (unless muted or in test mode)
+**And** subsequent readings in the approaching range should NOT trigger another alert
 
-### Scenario: Temperature Exceeded Target Alert
+### Scenario: No Alert When Far From Target
 **Given** a sensor with target temperature set to 25°C
-**And** the exceeded threshold is configured to 2.0°C (default)
-**And** notifications are enabled
-**When** the sensor reports a temperature of 28°C (more than 2°C above target)
-**Then** a notification should be sent via ntfy with message "{sensor_name}: Temperature exceeded target by 3.0°C! Current: 28.0°C"
-**And** the notification priority should be "high"
-**And** `state.ui_alert` should be set with audioId "temp-alert" and message "{sensor_name}: Temperature exceeded target by 3.0°C! Current: 28.0°C"
-**And** the SSE stream should emit a `ui-alert` event
-**And** the browser should play the "temp-alert" audio (unless muted)
-**And** the alert dialog should appear with the message (unless muted or in test mode)
+**And** the approaching threshold is 2.0°C
+**When** the sensor reports a temperature of 20.0°C (5°C away from target)
+**Then** no notification should be sent
+**And** no UI alert should be set
+**And** both `approaching_alerted` and `target_alerted` flags remain false
 
 ## Feature: Alert Muting (Browser-Side)
 

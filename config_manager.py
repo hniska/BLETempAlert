@@ -97,15 +97,29 @@ class ThresholdConfig:
             differential=data.get('differential', 5.0)
         )
 
+@dataclass
+class AudioConfig:
+    """Audio configuration"""
+    approaching_sound: str = "rooster.mp3"
+    target_sound: str = "alarm.mp3"
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'AudioConfig':
+        """Create AudioConfig from dictionary"""
+        return cls(
+            approaching_sound=data.get('approaching_sound', 'rooster.mp3'),
+            target_sound=data.get('target_sound', 'alarm.mp3')
+        )
+
 class ConfigManager:
     """Manages application configuration using TOML format"""
     
     def __init__(self, config_path: str = "config/config.toml"):
         """Initialize configuration manager
-        
+
         Args:
             config_path: Path to TOML configuration file
-            
+
         Raises:
             FileNotFoundError: If configuration file doesn't exist
         """
@@ -115,10 +129,11 @@ class ConfigManager:
         self.data_recording_config: Optional[DataRecordingConfig] = None  # Changed from database_config
         self._raw_config: dict = {}  # Store the raw config
         self._load_config()
-        
+
         # Add display and threshold configs
         self.display_config = self._load_display_config()
         self.threshold_config = self._load_threshold_config()
+        self.audio_config = self._load_audio_config()
         
     def _load_config(self) -> None:
         """Load configuration from TOML file
@@ -150,6 +165,11 @@ class ConfigManager:
         """Load threshold configuration from config file"""
         threshold_config = self._raw_config.get('thresholds', {})
         return ThresholdConfig.from_dict(threshold_config)
+
+    def _load_audio_config(self) -> AudioConfig:
+        """Load audio configuration from config file"""
+        audio_config = self._raw_config.get('audio', {})
+        return AudioConfig.from_dict(audio_config)
 
     def update_ntfy_config(self, **kwargs) -> None:
         """Update ntfy configuration with provided values

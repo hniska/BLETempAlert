@@ -25,3 +25,7 @@ approaching = 2.0
 exceeded = 2.0
 alert_threshold = 2.0
 differential = 5.0
+
+[audio]
+approaching_sound = "rooster.mp3"
+target_sound = "alarm.mp3"

@@ -59,13 +59,13 @@ def alert_audio_elements() -> List[Audio]:
     return [
         Audio(
             id="temp-alert",
-            src="/static/alarm.mp3",
+            src=f"/static/{state.config_manager.audio_config.target_sound}",
             style="display: none",
             preload="auto"
         ),
         Audio(
             id="temp-warning",
-            src="/static/rooster.mp3",
+            src=f"/static/{state.config_manager.audio_config.approaching_sound}",
             style="display: none",
             preload="auto"
         )
@@ -191,7 +191,7 @@ def sensor_management_card(sensor_id: str, sensor_name: str, devices: List[Any],
             cls="secondary",
             style=BUTTON_STYLE,
             hx_post=f"/sensor-disconnect/{sensor_id}",
-            hx_target="#dual-sensor-connection"
+            hx_target="#dual-sensor-container"
         )
     else:
         connection_button = Button(
@@ -200,7 +200,7 @@ def sensor_management_card(sensor_id: str, sensor_name: str, devices: List[Any],
             cls="primary",
             style=BUTTON_STYLE,
             hx_post=f"/sensor-connect/{sensor_id}",
-            hx_target="#dual-sensor-connection",
+            hx_target="#dual-sensor-container",
             hx_include=f"#{sensor_id}-device-select"
         )
     
@@ -272,7 +272,7 @@ def dual_sensor_connection_ui(devices: List[Any], manager: Optional[Any] = None)
         cls="primary",
         style=BUTTON_STYLE + " margin-bottom: 1rem;",
         hx_post="/dual-scan",
-        hx_target="#dual-sensor-connection"
+        hx_target="#dual-sensor-container"
     )
     
     # Individual sensor management cards

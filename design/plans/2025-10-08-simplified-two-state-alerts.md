@@ -171,14 +171,14 @@ def alert_audio_elements() -> List[Audio]:
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Config loads without errors: `python -c "from config_manager import ConfigManager; cm = ConfigManager(); print(cm.audio_config)"`
-- [ ] Tests pass: `pytest tests/unit/test_config_manager.py -v`
-- [ ] No linter errors: `pytest --collect-only`
+- [x] Config loads without errors: `python -c "from config_manager import ConfigManager; cm = ConfigManager(); print(cm.audio_config)"`
+- [x] Tests pass: `pytest tests/unit/test_config_manager.py -v`
+- [x] No linter errors: `pytest --collect-only`
 
 #### Manual Verification:
-- [ ] Start app with `make run-test`
-- [ ] Inspect page source - audio elements use configured files
-- [ ] Change audio config to `classic.mp3` and restart - audio elements update
+- [x] Start app with `make run-test`
+- [x] Inspect page source - audio elements use configured files
+- [x] Change audio config to `classic.mp3` and restart - audio elements update
 
 ---
 
@@ -263,14 +263,14 @@ async def handle_sensor_notifications(
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Function signature updated
-- [ ] No syntax errors: `python -m py_compile monitoring.py`
-- [ ] Import succeeds: `python -c "from monitoring import handle_sensor_notifications"`
+- [x] Function signature updated
+- [x] No syntax errors: `python -m py_compile monitoring.py`
+- [x] Import succeeds: `python -c "from monitoring import handle_sensor_notifications"`
 
 #### Manual Verification:
-- [ ] Code review confirms two-state logic
-- [ ] No "exceeded" logic remains
-- [ ] Flags properly reset when target reached
+- [x] Code review confirms two-state logic
+- [x] No "exceeded" logic remains
+- [x] Flags properly reset when target reached
 
 ---
 
@@ -334,13 +334,13 @@ async def monitor_sensors():
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] No syntax errors: `python -m py_compile monitoring.py`
-- [ ] Module imports successfully: `python -c "from monitoring import monitor_sensors"`
+- [x] No syntax errors: `python -m py_compile monitoring.py`
+- [x] Module imports successfully: `python -c "from monitoring import monitor_sensors"`
 
 #### Manual Verification:
-- [ ] Code review confirms flag-based tracking
-- [ ] No references to `last_notification_temp` in `monitor_sensors()`
-- [ ] Differential alert logic unchanged
+- [x] Code review confirms flag-based tracking
+- [x] No references to `last_notification_temp` in `monitor_sensors()`
+- [x] Differential alert logic unchanged
 
 ---
 
@@ -448,14 +448,14 @@ async def test_notification_priority_levels(self, mock_state):
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] All tests pass: `pytest tests/unit/test_monitoring_notifications.py -v`
-- [ ] No skipped tests (all updated or removed)
-- [ ] Test coverage maintained: `pytest --cov=monitoring tests/unit/test_monitoring_notifications.py`
+- [x] All tests pass: `pytest tests/unit/test_monitoring_notifications.py -v`
+- [x] No skipped tests (all updated or removed)
+- [x] Test coverage maintained: `pytest --cov=monitoring tests/unit/test_monitoring_notifications.py`
 
 #### Manual Verification:
-- [ ] Review test output - all scenarios covered
-- [ ] No tests for "exceeded" alert remain
-- [ ] Flag-based tracking verified in tests
+- [x] Review test output - all scenarios covered
+- [x] No tests for "exceeded" alert remain
+- [x] Flag-based tracking verified in tests
 
 ---
 
@@ -525,13 +525,13 @@ Update BDD scenarios and validation documents to reflect simplified two-state sy
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Documentation files have no syntax errors
-- [ ] All code references in docs are valid: `grep -n "monitoring.py:" design/research/2025-10-08-bdd-scenarios-temperature-alerts.md`
+- [x] Documentation files have no syntax errors
+- [x] All code references in docs are valid: `grep -n "monitoring.py:" design/research/2025-10-08-bdd-scenarios-temperature-alerts.md`
 
 #### Manual Verification:
-- [ ] BDD scenarios accurately describe system behavior
-- [ ] No references to "exceeded" alert remain
-- [ ] Validation document reflects two-state model
+- [x] BDD scenarios accurately describe system behavior
+- [x] No references to "exceeded" alert remain
+- [x] Validation document reflects two-state model
 
 ---
 

@@ -230,44 +230,52 @@ class TestNotificationLogic:
         assert not mock_state.notification_manager.send_notification.called
 
     @pytest.mark.asyncio
-    async def test_notification_priority_levels(self, mock_state):
-        """Test that different notification priorities are used."""
-        # Test high priority (exceeded)
+    async def test_approaching_alert_sent_once(self, mock_state):
+        """Test that approaching alert is sent only once until target reached."""
         with patch('monitoring.state', mock_state):
-            result = await handle_sensor_notifications(
+            # First call - should send approaching alert
+            approaching1, target1 = await handle_sensor_notifications(
                 sensor_id="test",
-                temperature=30.0,
+                temperature=23.5,  # Within 2.0°C, more than 0.5°C away
                 target_temp=25.0,
-                last_notification_temp=None
+                approaching_alerted=False,
+                target_alerted=False
             )
 
-        assert result == 30.0
-        assert mock_state.notification_manager.send_notification.called
-        call_args = mock_state.notification_manager.send_notification.call_args
-        assert call_args[1]['priority'] == 'high'
+            assert approaching1 is True
+            assert target1 is False
+            assert mock_state.notification_manager.send_notification.called
+
+            # Second call with same temperature - should NOT send again
+            mock_state.notification_manager.send_notification.reset_mock()
+            approaching2, target2 = await handle_sensor_notifications(
+                sensor_id="test",
+                temperature=23.6,
+                target_temp=25.0,
+                approaching_alerted=True,  # Already alerted
+                target_alerted=False
+            )
+
+            assert approaching2 is True
+            assert target2 is False
+            assert not mock_state.notification_manager.send_notification.called
 
     @pytest.mark.asyncio
-    async def test_notification_cooldown_prevents_spam(self, mock_state):
-        """Test that notifications respect cooldown period."""
+    async def test_target_reached_resets_approaching(self, mock_state):
+        """Test that target reached alert resets approaching flag."""
         with patch('monitoring.state', mock_state):
-            # First notification
-            result1 = await handle_sensor_notifications(
+            # Target reached
+            approaching, target = await handle_sensor_notifications(
                 sensor_id="test",
                 temperature=25.0,
                 target_temp=25.0,
-                last_notification_temp=None
+                approaching_alerted=True,  # Was previously alerted
+                target_alerted=False
             )
-            assert result1 == 25.0
 
-            # Second notification immediately (should not spam)
-            result2 = await handle_sensor_notifications(
-                sensor_id="test",
-                temperature=25.1,
-                target_temp=25.0,
-                last_notification_temp=result1
-            )
-            # Should not send another notification for small change
-            assert result2 is None
+            assert approaching is False  # Reset
+            assert target is True
+            assert mock_state.notification_manager.send_notification.called
 
 
 class TestNotificationManager:
@@ -405,28 +413,22 @@ class TestUIAlerts:
         assert mock_state.ui_alert['audioId'] in ['temp-alert', 'temp-warning']
 
     @pytest.mark.asyncio
-    async def test_no_generic_alert_when_far_below_target(self, mock_state):
-        """Test that no generic alert is sent when temperature is 4-5°C below target."""
-        # Test case: 20.3°C with target 25.0°C (4.7°C difference)
-        mock_state.current_temp = 20.3
-        mock_state.target_temp = 25.0
-
+    async def test_no_alert_when_far_from_target(self, mock_state):
+        """Test that no alert is sent when temperature exceeds target by > 2°C."""
         with patch('monitoring.state', mock_state):
-            # Should return None (no alert sent)
-            result = await handle_sensor_notifications(
+            # Temperature way above target
+            approaching, target = await handle_sensor_notifications(
                 sensor_id="test",
-                temperature=20.3,
+                temperature=30.0,  # 5°C above target
                 target_temp=25.0,
-                last_notification_temp=None
+                approaching_alerted=False,
+                target_alerted=False
             )
 
-        assert result is None  # No alert should be sent
-
-        # Verify notification manager was not called (generic alert disabled)
-        assert not mock_state.notification_manager.send_notification.called
-
-        # Verify UI alert was not set (generic alert disabled)
-        assert mock_state.ui_alert is None
+            # No alert should be sent (too far from target)
+            assert approaching is False
+            assert target is False
+            assert not mock_state.notification_manager.send_notification.called
 
 
 # Run with: pytest tests/unit/test_monitoring_notifications.py -v
