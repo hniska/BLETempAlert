@@ -14,6 +14,20 @@ from .helpers import wait_for_htmx_ready, wait_for_sse_connection, capture_next_
 pytestmark = pytest.mark.e2e
 
 
+def wait_for_htmx_settle(page, timeout_ms: int = 5000):
+    """Wait until HTMX finishes pending requests and swaps."""
+    page.wait_for_function(
+        """
+        () => {
+            if (!window.htmx) return false;
+            const sel = '.htmx-request, .htmx-swapping, .htmx-settling, .htmx-added';
+            return document.querySelectorAll(sel).length === 0;
+        }
+        """,
+        timeout=timeout_ms,
+    )
+
+
 @pytest.fixture(scope="module")
 def test_server():
     """Start the test server and clean up after tests."""
@@ -81,15 +95,19 @@ class TestTemperatureMonitoringE2E:
         page.goto(f'{test_server}?test=1&no_dialogs=1')
         # Scan and connect
         page.click('button:has-text("Scan for Devices")')
-        page.wait_for_timeout(1000)
+        wait_for_htmx_settle(page)
         page.click('button:has-text("Connect")')
-        page.wait_for_timeout(1000)
-        # Set a very low target temperature to trigger alert
-        page.fill('input[name="target_temp"]', '0')
+        wait_for_htmx_settle(page)
+        # Set a target temperature close to starting temp (~20°C) to trigger alert
+        page.fill('input[name="target_temp"]', '21.5')
         page.click('button:has-text("Set Target")')
-        page.wait_for_timeout(500)
+        wait_for_htmx_settle(page)
+        # Enable notifications so alerts will be triggered
+        page.check('input[name="notifications_enabled"]')
+        wait_for_htmx_settle(page)
         # Start monitoring
         page.click('button:has-text("Start Monitoring")')
+        wait_for_htmx_settle(page)
         # Alert toast shown by static/js/main.js when window.TEST.noBlockingDialogs is true
         page.wait_for_selector('[data-testid="alert-toast"][data-visible="1"]', timeout=10000)
         toast_text = page.locator('[data-testid="alert-toast"]').text_content()

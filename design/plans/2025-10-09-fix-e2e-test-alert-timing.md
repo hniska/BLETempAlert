@@ -112,12 +112,12 @@ def wait_for_htmx_settle(page, timeout_ms: int = 5000):
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Python syntax is valid: `python -m py_compile tests/e2e/test_temperature_monitoring_e2e.py`
-- [ ] Import still works: `python -c "from tests.e2e.test_temperature_monitoring_e2e import wait_for_htmx_settle"`
+- [x] Python syntax is valid: `python -m py_compile tests/e2e/test_temperature_monitoring_e2e.py`
+- [x] Import still works: `python -c "from tests.e2e.test_temperature_monitoring_e2e import wait_for_htmx_settle"`
 
 #### Manual Verification:
-- [ ] Helper function is defined before test class
-- [ ] Function signature matches dual sensor version
+- [x] Helper function is defined before test class
+- [x] Function signature matches dual sensor version
 
 ---
 
@@ -188,14 +188,14 @@ def test_alert_shows_on_threshold_breach(self, page, test_server):
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Test passes: `pytest tests/e2e/test_temperature_monitoring_e2e.py::TestTemperatureMonitoringE2E::test_alert_shows_on_threshold_breach -v`
-- [ ] Test passes 3 times in a row (verify consistency)
-- [ ] All E2E tests pass: `make test-e2e`
+- [x] Test passes: `pytest tests/e2e/test_temperature_monitoring_e2e.py::TestTemperatureMonitoringE2E::test_alert_shows_on_threshold_breach -v`
+- [x] Test passes 3 times in a row (verify consistency)
+- [x] All E2E tests pass: `make test-e2e`
 
 #### Manual Verification:
-- [ ] Test completes in reasonable time (<30 seconds)
-- [ ] No timeout errors in test output
-- [ ] Alert toast appears and is captured correctly
+- [x] Test completes in reasonable time (<30 seconds)
+- [x] No timeout errors in test output
+- [x] Alert toast appears and is captured correctly
 
 ---
 

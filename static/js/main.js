@@ -64,6 +64,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.body.addEventListener('htmx:sseMessage', function(event) {
         console.log('=== htmx:sseMessage received ===');
         console.log('Event detail:', event.detail);
+        console.log('Event target:', event.target?.id, 'Event type:', event.detail?.type);
         
         // Check if this is from the alert-receiver div
         if (event.target && event.target.id === 'alert-receiver') {
@@ -77,6 +78,8 @@ document.addEventListener('DOMContentLoaded', function() {
             } catch (e) {
                 console.error('Failed to parse ui-alert data:', e, event.detail.data);
             }
+        } else {
+            console.log('SSE message NOT from alert-receiver, target:', event.target?.id);
         }
     });
     
