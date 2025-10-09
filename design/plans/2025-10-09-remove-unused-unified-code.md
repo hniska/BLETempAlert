@@ -101,13 +101,13 @@ Remove the unused `/unified-temperature-stream` endpoint from routes.py since it
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] No Python syntax errors: `python -m py_compile routes.py`
-- [ ] No import errors: `python -c "import routes"`
-- [ ] Server starts: `make start-test` (runs without errors)
-- [ ] Server stops: `make stop`
+- [x] No Python syntax errors: `python -m py_compile routes.py`
+- [x] No import errors: `python -c "import routes"`
+- [x] Server starts: `make start-test` (runs without errors)
+- [x] Server stops: `make stop`
 
 #### Manual Verification:
-- [ ] Navigate to http://localhost:5001 - page loads normally
+- [x] Navigate to http://localhost:5001 - page loads normally
 - [ ] Temperature monitoring works (start/stop monitoring)
 - [ ] No console errors in browser
 - [ ] SSE temperature updates work via `/temperature-stream`
@@ -145,13 +145,13 @@ rm unified_demo.py
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Files are deleted: `! test -f unified_state.py`
-- [ ] No import errors: `python -m py_compile *.py` (all remaining Python files compile)
-- [ ] Server starts: `make start-test`
-- [ ] Server stops: `make stop`
+- [x] Files are deleted: `! test -f unified_state.py`
+- [x] No import errors: `python -m py_compile *.py` (all remaining Python files compile)
+- [x] Server starts: `make start-test`
+- [x] Server stops: `make stop`
 
 #### Manual Verification:
-- [ ] Application works normally at http://localhost:5001
+- [x] Application works normally at http://localhost:5001
 - [ ] All features work (scan, connect, monitor)
 - [ ] No errors in server logs
 
