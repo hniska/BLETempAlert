@@ -40,14 +40,16 @@ def temp_monitor_ui(
             cls="card",
             data_current_temp=f"{current_temp:.1f}" if current_temp is not None else "",
             data_target_temp=f"{target_temp:.1f}" if target_temp is not None else "",
-            data_temp_alerted="false"
+            data_temp_alerted="false",
+            data_testid="single-sensor-display"
         ),
         
         # Target temperature section
         Div(
             H4("Target Temperature"),
             P(f"{target_temp:.1f}°C" if target_temp is not None else "Not set"),
-            cls="card"
+            cls="card",
+            data_testid="single-target-display"
         ),
         
         cls="container"
@@ -180,7 +182,8 @@ def sensor_management_card(sensor_id: str, sensor_name: str, devices: List[Any],
         ],
         name="device_index",
         style=BUTTON_STYLE,
-        id=f"{sensor_id}-device-select"
+        id=f"{sensor_id}-device-select",
+        data_testid=f"{sensor_id}-device-select"
     )
     
     # Connection controls
@@ -201,7 +204,8 @@ def sensor_management_card(sensor_id: str, sensor_name: str, devices: List[Any],
             style=BUTTON_STYLE,
             hx_post=f"/sensor-connect/{sensor_id}",
             hx_target="#dual-sensor-container",
-            hx_include=f"#{sensor_id}-device-select"
+            hx_include=f"#{sensor_id}-device-select",
+            data_testid=f"{sensor_id}-connect-button"
         )
     
     # Target temperature form
@@ -219,7 +223,8 @@ def sensor_management_card(sensor_id: str, sensor_name: str, devices: List[Any],
                 "Set",
                 type="submit",
                 cls="primary",
-                style="padding: 0.25rem 0.5rem; font-size: 0.875rem;"
+                style="padding: 0.25rem 0.5rem; font-size: 0.875rem;",
+                data_testid=f"{sensor_id}-set-target"
             ),
             style="display: flex; align-items: center; gap: 0.5rem;"
         ),
@@ -286,13 +291,15 @@ def dual_sensor_connection_ui(devices: List[Any], manager: Optional[Any] = None)
             cls="primary",
             style="margin-right: 0.5rem;",
             hx_post="/connect-all-sensors",
-            hx_target="#dual-sensor-cards"
+            hx_target="#dual-sensor-cards",
+            data_testid="connect-all-button"
         ),
         Button(
             "Disconnect All",
             cls="secondary", 
             hx_post="/disconnect-all-sensors",
-            hx_target="#dual-sensor-cards"
+            hx_target="#dual-sensor-cards",
+            data_testid="disconnect-all-button"
         ),
         style="text-align: center; margin-top: 1rem;"
     ) if devices else None
@@ -300,8 +307,7 @@ def dual_sensor_connection_ui(devices: List[Any], manager: Optional[Any] = None)
     return Div(
         H3("Dual Sensor Management"),
         scan_button,
-        
-        # Sensor cards grid
+        # Stable selector for E2E tests
         Div(
             sensor1_card,
             sensor2_card,
@@ -311,7 +317,8 @@ def dual_sensor_connection_ui(devices: List[Any], manager: Optional[Any] = None)
         ),
         
         master_controls,
-        id="dual-sensor-connection"
+        id="dual-sensor-connection",
+        data_testid="dual-sensor-management"
     )
 
 def dual_temp_displays_content(sensor1_temp: Optional[float], sensor1_target: Optional[float],

@@ -143,18 +143,25 @@ def register_routes(rt):
     @rt("/")
     async def get(session, test: bool = False, no_dialogs: bool = False):
         """Main page route"""
-        
+
+        test_mode_active = bool(test) or GLOBAL_TEST_MODE
+
+        if test_mode_active and state.dual_sensor_mode:
+            logger.info("Test mode request forcing single-sensor interface")
+            state.dual_sensor_mode = False
+            state.dual_monitoring = False
+            state.sensor_manager = None
+
         # Check if dual sensor mode is enabled
         if state.dual_sensor_mode:
             return await get_dual_sensor_page()
-        
+
         device_list_content = device_connection_ui(
             state.found_devices,
             state.temp_sensor,
             state.connected_device_index
         )
 
-        test_mode_active = bool(test) or GLOBAL_TEST_MODE
         return Titled(
             "Temperature Monitor",
             Link(rel="stylesheet", href="/static/css/style.css"),

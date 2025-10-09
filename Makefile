@@ -1,4 +1,4 @@
-.PHONY: run run-test start start-test stop status clean help demo-start demo-stop demo-status test-e2e
+.PHONY: run run-test start start-test stop status clean help demo-start demo-stop demo-status test test-unit test-integration test-e2e test-root test-fast test-full
 
 # PID file for process management
 PID_FILE = temp_monitor.pid
@@ -22,10 +22,17 @@ help:
 	@echo "  demo-start   - Start the unified demo in test mode (background, with Mock sensors)"
 	@echo "  demo-stop    - Stop the unified demo"
 	@echo "  demo-status  - Check if unified demo is running"
-	@echo "  test-e2e     - Run Playwright end-to-end tests"
-	@echo "  test-fast    - Run unit tests only (no E2E)"
-	@echo "  test-full    - Run all tests including E2E"
+	@echo ""
+	@echo "Test targets:"
+	@echo "  test         - Run all tests (alias for test-full)"
+	@echo "  test-unit    - Run unit tests only (tests/unit/)"
+	@echo "  test-integration - Run integration tests only (tests/integration/)"
+	@echo "  test-e2e     - Run Playwright end-to-end tests (tests/e2e/)"
+	@echo "  test-root    - Run root-level tests (tests/*.py)"
+	@echo "  test-fast    - Run unit tests only (no E2E, quick feedback)"
+	@echo "  test-full    - Run all tests including E2E (comprehensive)"
 	@echo "  playwright-install - Install Playwright browsers"
+	@echo ""
 	@echo "  help         - Show this help message"
 
 # Create required directories and run the application (foreground)
@@ -163,6 +170,23 @@ demo-status:
 		rm -f $(DEMO_PID_FILE); \
 	fi
 
+# Test targets
+test: test-full
+
+# Run unit tests only
+test-unit:
+	@echo "Running unit tests..."
+	$(PYTHON) -m pytest tests/unit/ -v
+
+# Run integration tests only
+test-integration:
+	@echo "Running integration tests..."
+	@if [ -n "$$(find tests/integration -name 'test_*.py' 2>/dev/null)" ]; then \
+		$(PYTHON) -m pytest tests/integration/ -v; \
+	else \
+		echo "No integration tests found in tests/integration/"; \
+	fi
+
 # Run Playwright end-to-end tests
 test-e2e:
 	@echo "Installing Playwright browsers if needed..."
@@ -170,12 +194,22 @@ test-e2e:
 	@echo "Running end-to-end tests (server managed by fixtures)..."
 	$(PYTHON) -m pytest tests/e2e/ -v -m e2e
 
+# Run root-level tests
+test-root:
+	@echo "Running root-level tests..."
+	$(PYTHON) -m pytest tests/test_*.py -v
+
+# Quick test run (unit tests only, no E2E)
+test-fast:
+	@echo "Running quick tests (unit tests only)..."
+	$(PYTHON) -m pytest tests/unit/ -v -m "not e2e"
+
+# Comprehensive test run (all tests including E2E)
+test-full: playwright-install
+	@echo "Running all tests..."
+	$(PYTHON) -m pytest tests/ -v
+
+# Install Playwright browsers
 playwright-install:
 	@echo "Installing Playwright browsers..."
 	$(PYTHON) -m playwright install chromium
-
-test-fast:
-	$(PYTHON) -m pytest tests/unit/ -v -m "not e2e"
-
-test-full: playwright-install
-	$(PYTHON) -m pytest tests/ -v

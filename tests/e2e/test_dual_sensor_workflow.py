@@ -73,22 +73,26 @@ def page_fixture(server, page):
 class TestDualSensorButtons:
     """Test individual button functionality."""
 
-    @pytest.mark.skip(reason="Classic UI test - unified UI has different page structure")
     def test_toggle_dual_sensor_mode(self, page_fixture: Page, server):
         """Test enabling dual sensor mode."""
         page_fixture.goto(server + "?test=1")
 
         # Initially in single sensor mode
-        expect(page_fixture.locator("h2")).to_contain_text("Temperature Monitor")
+        expect(page_fixture).to_have_title("Temperature Monitor")
+        expect(page_fixture.locator("h1")).to_contain_text("Temperature Monitor")
 
-        # Toggle to dual sensor mode
+        # Toggle to dual sensor mode (this triggers a page reload via JavaScript)
         toggle = page_fixture.locator('input[name="dual_sensor_mode"]')
         toggle.check()
 
-        # Wait for HTMX settle and verify dual sensor mode
-        wait_for_htmx_settle(page_fixture)
-        expect(page_fixture.locator("h2")).to_contain_text("Dual Sensor")
-        expect(page_fixture.get_by_role("heading", name="Dual Sensor Management")).to_be_visible()
+        # Wait for page reload (the toggle triggers window.location.href = '/')
+        page_fixture.wait_for_load_state("domcontentloaded")
+        expect(page_fixture).to_have_title("Temperature Monitor - Dual Sensor Mode")
+        expect(page_fixture.locator("h2")).to_contain_text("Dual Sensor Temperature Monitor")
+
+        # Verify dual sensor specific elements are present
+        expect(page_fixture.locator("#dual-sensor-container")).to_be_visible()
+        expect(page_fixture.locator("#dual-monitoring-container")).to_be_visible()
 
     def test_scan_button_clickable(self, page_fixture: Page, server):
         """Test scan for devices button is clickable and returns results."""
@@ -274,21 +278,24 @@ class TestDualSensorButtons:
 class TestDualSensorErrorScenarios:
     """Test error handling and edge cases."""
 
-    @pytest.mark.skip(reason="Classic UI test - unified UI has different monitoring flow")
     def test_start_monitoring_without_connections_shows_error(self, page_fixture: Page, server):
         """Test that starting monitoring without connected sensors shows error message."""
         page_fixture.goto(server + "?test=1")
 
         # Enable dual mode but don't connect any sensors
         page_fixture.locator('input[name="dual_sensor_mode"]').check()
-        wait_for_htmx_settle(page_fixture)
+        page_fixture.wait_for_load_state("domcontentloaded")
 
         # Try to start monitoring
-        page_fixture.locator('button:has-text("Start Dual Monitoring")').click()
+        start_button = page_fixture.locator('button:has-text("Start Dual Monitoring")')
+        start_button.click()
         wait_for_htmx_settle(page_fixture)
 
-        # Verify error message
-        expect(page_fixture.locator("text=Need to connect at least two sensors")).to_be_visible()
+        # Verify error message appears in the monitoring status section
+        expect(page_fixture.locator("#dual-monitoring-status")).to_contain_text("Need to connect at least two sensors")
+        # Verify the button state hasn't changed (should still be enabled and primary)
+        expect(start_button).to_be_enabled()
+        expect(start_button).to_have_class(re.compile(r"primary"))
 
     def test_disconnect_all_with_no_connections(self, page_fixture: Page, server):
         """Test that Disconnect All works gracefully when nothing is connected."""
