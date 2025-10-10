@@ -545,7 +545,7 @@ def register_routes(rt):
                                 last_update = state.last_update
                                 error_msg = state.error_message
 
-                            logger.info(f"Current temp: {current_temp}°C {last_update} {error_msg}")
+                            logger.debug(f"Current temp: {current_temp}°C {last_update} {error_msg}")
 
                             # Generate the updated display HTML outside the lock
                             display = temp_monitor_ui(

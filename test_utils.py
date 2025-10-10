@@ -6,7 +6,7 @@ import logging
 import random
 from datetime import datetime
 
-logging.basicConfig(level=logging.DEBUG)
+# Don't configure logging here - let main.py/logging_config.py handle it
 logger = logging.getLogger(__name__)
 
 @dataclass

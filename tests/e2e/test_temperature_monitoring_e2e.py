@@ -57,8 +57,12 @@ FAKE_EVENTSOURCE_SCRIPT = """
                     if (alertReceiver) {
                         console.log('[TEST] Dispatching ui-alert event on alert-receiver');
                         alertReceiver.dispatchEvent(new CustomEvent('htmx:sseMessage', {
-                            detail: { type: eventType, data: data }
+                            detail: { type: eventType, data: data },
+                            bubbles: true,
+                            cancelable: true
                         }));
+                    } else {
+                        console.error('[TEST] alert-receiver element not found!');
                     }
                 }
             };
@@ -181,40 +185,45 @@ class TestTemperatureMonitoringE2E:
         assert second is not None and first != second
 
     def test_alert_shows_on_threshold_breach(self, page, test_server):
-        """Test alert with controlled SSE events and web-first assertions"""
-
+        """Test alert with controlled SSE events via Fake EventSource"""
+        
+        # Install fake EventSource BEFORE page loads
+        page.add_init_script(FAKE_EVENTSOURCE_SCRIPT)
+        
         page.goto(f'{test_server}?test=1&no_dialogs=1')
-
+        
+        # Wait for page to fully load (HTMX, main.js, event listeners)
+        page.wait_for_load_state('networkidle')
+        page.wait_for_timeout(500)  # Extra time for HTMX SSE extension and main.js to initialize
+        
+        # Verify fake EventSource is installed
+        fake_installed = page.evaluate('() => window.__fakeES !== undefined')
+        assert fake_installed, "Fake EventSource was not installed"
+        
         # Verify test mode is enabled
         test_mode = page.evaluate('() => window.TEST')
         assert test_mode and test_mode.get('noBlockingDialogs'), "Test mode with noBlockingDialogs not enabled"
-
-        # Directly call showTestToast function to trigger toast
+        
+        # Verify alert-receiver element exists
+        alert_receiver_exists = page.evaluate('() => document.querySelector("#alert-receiver") !== null')
+        assert alert_receiver_exists, "alert-receiver element not found"
+        
+        # Inject ui-alert event via fake EventSource to trigger full flow
+        # This simulates the backend sending a ui-alert SSE event
         page.evaluate("""
-            console.log('[TEST] Directly calling showTestToast');
-            if (typeof showTestToast !== 'undefined') {
-                showTestToast('Approaching target temperature! Current: 21.8°C');
-                console.log('[TEST] showTestToast called successfully');
-            } else {
-                console.error('[TEST] showTestToast function not found');
-                // Fallback: create toast manually
-                const toast = document.createElement('div');
-                toast.id = 'test-toast';
-                toast.setAttribute('data-testid', 'alert-toast');
-                toast.setAttribute('data-visible', '1');
-                toast.textContent = 'Approaching target temperature! Current: 21.8°C';
-                toast.style.cssText = 'position:fixed;top:20px;right:20px;background:#333;color:white;padding:10px;border-radius:4px;z-index:9999;display:block;';
-                document.body.appendChild(toast);
-                console.log('[TEST] Created toast manually');
-            }
+            console.log('[TEST] Emitting ui-alert via fake EventSource');
+            window.__fakeES._emit('ui-alert', JSON.stringify({
+                audioId: 'temp-warning',
+                message: 'Approaching target temperature! Current: 21.8°C'
+            }));
         """)
-
-        # Wait briefly for toast to appear
-        page.wait_for_timeout(100)
-
+        
+        # Wait briefly for HTMX to process the event and trigger playAlert -> showTestToast
+        page.wait_for_timeout(500)
+        
         # Use web-first assertions with auto-retry
         toast = page.locator('[data-testid="alert-toast"]')
-        expect(toast).to_be_visible(timeout=2000)
+        expect(toast).to_be_visible(timeout=3000)
         expect(toast).to_have_attribute('data-visible', '1')
         expect(toast).to_contain_text('Approaching')
 

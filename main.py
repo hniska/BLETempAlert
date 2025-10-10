@@ -8,6 +8,11 @@ from fasthtml.common import fast_app, setup_toasts, serve
 from starlette.staticfiles import StaticFiles
 from pathlib import Path
 
+from logging_config import setup_logging
+
+# Configure logging BEFORE importing other modules
+setup_logging()
+
 from device_utils import initialize_device_class
 from state_manager import state
 import routes
@@ -93,29 +98,7 @@ app.mount("/static", StaticFiles(directory=Path("static")), name="static")
 routes.register_routes(rt)
 
 def main():
-    # Add at the start of the file after imports
-    logging.basicConfig(
-        level=logging.INFO,  # Changed from DEBUG to INFO
-        format='%(asctime)s - %(name)s - %(levelname)s - %(funcName)s - %(message)s'
-    )
-    # Set bleak backend logging to WARNING level for all platforms
-    logging.getLogger('bleak.backends').setLevel(logging.WARNING)
-    # Additional specific loggers for different platforms
-    logging.getLogger('bleak.backends.bluezdbus.manager').setLevel(logging.WARNING)  # Linux
-    logging.getLogger('bleak.backends.winrt').setLevel(logging.WARNING)  # Windows
-    # Set watchfiles logging to WARNING
-    logging.getLogger('watchfiles.main').setLevel(logging.WARNING)
-
-    # Reduce database logging verbosity
-    logging.getLogger('aiosqlite').setLevel(logging.WARNING)  # Suppress aiosqlite DEBUG logs
-    logging.getLogger('database_manager').setLevel(logging.INFO)  # Keep INFO level for database
-    logging.getLogger('monitoring').setLevel(logging.INFO)  # Reduce monitoring debug spam
-    
-    # Suppress HTTP client debug logs
-    logging.getLogger('httpcore').setLevel(logging.WARNING)
-    logging.getLogger('httpx').setLevel(logging.WARNING)
-    logging.getLogger('httpcore.connection').setLevel(logging.WARNING)
-    logging.getLogger('httpcore.http11').setLevel(logging.WARNING)
+    # Logging is already configured at module import time
 
     # Register signal handlers with platform check
     if sys.platform != 'win32':  # POSIX systems (Linux, macOS)
