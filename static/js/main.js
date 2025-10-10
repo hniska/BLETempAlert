@@ -59,27 +59,26 @@ document.addEventListener('DOMContentLoaded', function() {
         alertDialog.close();
     }
     
-    // Listen for ui-alert events from htmx-sse (on the alert-receiver div)
+    // Listen for ui-alert events from htmx-sse (check event type, not target element)
     console.log('Setting up htmx:sseMessage listener for ui-alert...');
     document.body.addEventListener('htmx:sseMessage', function(event) {
         console.log('=== htmx:sseMessage received ===');
-        console.log('Event detail:', event.detail);
-        console.log('Event target:', event.target?.id, 'Event type:', event.detail?.type);
-        
-        // Check if this is from the alert-receiver div
-        if (event.target && event.target.id === 'alert-receiver') {
-            console.log('UI-ALERT from alert-receiver!');
-            console.log('Event detail data:', event.detail.data);
-            
+        const d = event.detail || {};
+        console.log('Event detail:', d);
+        const evtName = d.event || d.name || d.type;
+        let payload = d.data ?? d.message ?? (d.messageEvent && d.messageEvent.data);
+        console.log('[sse] evtName:', evtName, 'payloadType:', typeof payload, 'target:', event.target?.id);
+
+        if (evtName === 'ui-alert' && payload) {
             try {
-                const alertInfo = JSON.parse(event.detail.data);
+                const alertInfo = typeof payload === 'string' ? JSON.parse(payload) : payload;
                 console.log('Parsed alert info:', alertInfo);
                 playAlert(alertInfo.audioId, alertInfo.message);
             } catch (e) {
-                console.error('Failed to parse ui-alert data:', e, event.detail.data);
+                console.warn('Failed to parse ui-alert payload:', e, payload);
             }
         } else {
-            console.log('SSE message NOT from alert-receiver, target:', event.target?.id);
+            console.log('SSE not ui-alert:', { evtName, target: event.target?.id });
         }
     });
     

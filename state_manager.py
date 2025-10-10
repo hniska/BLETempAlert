@@ -54,72 +54,76 @@ class AppState:
         logger.info(f"Initial notification state: {self.notifications_enabled}")
         self.maximized: bool = False
 
-        # Multi-sensor support
-        self.dual_sensor_mode: bool = False
-        self.sensor_manager: Optional[SensorManager] = None
-        self.dual_monitoring: bool = False
+        # Multi-sensor UI state
+        self.focused_sensor_id: Optional[str] = None  # Which sensor is large display
+        self.alerts_enabled: Dict[str, bool] = {}  # sensor_id -> alerts on/off (in-memory)
+        self.alerts_muted: bool = False  # Global mute override
+
         self.ui_alert: Optional[Dict[str, str]] = None
 
         # Initialize AlertManager for all modes (not just dual sensor)
         logger.info("Initializing alert manager")
         self.alert_manager: AlertManager = AlertManager()
 
-        # Initialize default "main" sensor for single-sensor mode (backward compatibility)
-        logger.info("Initializing main sensor")
+        # Initialize default sensor_1 for multi-sensor system
+        logger.info("Initializing sensor_1")
         self.sensor_state.add_sensor(
-            sensor_id="main",
-            name="Main Sensor",
+            sensor_id="sensor_1",
+            name="Sensor 1",
             target_temp=25.0  # Default target
         )
+        
+        # Backward compatibility: also expose as "main" sensor
+        self._main_sensor_id = "sensor_1"
 
     # Backward-compatible properties for single sensor access
     @property
     def current_temp(self) -> Optional[float]:
         """Get main sensor temperature (backward compatible)"""
-        return self.sensor_state.current_temps.get("main")
+        return self.sensor_state.current_temps.get(self._main_sensor_id)
 
     @current_temp.setter
     def current_temp(self, value: Optional[float]) -> None:
         """Set main sensor temperature (backward compatible)"""
         if value is not None:
-            self.sensor_state.update_temperature("main", value, datetime.now())
+            self.sensor_state.update_temperature(self._main_sensor_id, value, datetime.now())
 
     @property
     def target_temp(self) -> Optional[float]:
         """Get main sensor target (backward compatible)"""
-        return self.sensor_state.target_temps.get("main")
+        return self.sensor_state.target_temps.get(self._main_sensor_id)
 
     @target_temp.setter
     def target_temp(self, value: Optional[float]) -> None:
         """Set main sensor target (backward compatible)"""
         if value is not None:
-            self.sensor_state.target_temps["main"] = value
+            self.sensor_state.target_temps[self._main_sensor_id] = value
 
     @property
     def last_update(self) -> Optional[datetime]:
         """Get main sensor last update (backward compatible)"""
-        return self.sensor_state.last_updates.get("main")
+        return self.sensor_state.last_updates.get(self._main_sensor_id)
 
     @last_update.setter
     def last_update(self, value: Optional[datetime]) -> None:
         """Set main sensor last update (backward compatible)"""
         if value is not None:
-            self.sensor_state.last_updates["main"] = value
+            self.sensor_state.last_updates[self._main_sensor_id] = value
 
     @property
     def temp_sensor(self) -> Optional[Any]:
         """Get main sensor device (backward compatible)"""
-        return self.sensor_state.sensors.get("main")
+        return self.sensor_state.sensors.get(self._main_sensor_id)
 
     @temp_sensor.setter
     def temp_sensor(self, value: Optional[Any]) -> None:
-        """Set main sensor device (backward compatible)"""
+        """Set main sensor device reference without changing connection state.
+        Connection state must be updated explicitly by connect/disconnect flows.
+        """
         if value is not None:
-            self.sensor_state.sensors["main"] = value
-            self.sensor_state.set_connection_state("main", "connected")
+            self.sensor_state.sensors[self._main_sensor_id] = value
         else:
-            self.sensor_state.sensors.pop("main", None)
-            self.sensor_state.set_connection_state("main", "disconnected")
+            self.sensor_state.sensors.pop(self._main_sensor_id, None)
 
     def add_task(self, task: asyncio.Task) -> None:
         """Track a new async task"""
@@ -154,7 +158,8 @@ class AppState:
                 if device.name == self.connected_device_name:
                     connected_device = await safe_connect(device)
                     if connected_device:
-                        self.temp_sensor = connected_device
+                        # Explicitly set device and connection metadata
+                        await self.set_connected_device(connected_device, self.connected_device_index)
                         return True
             except Exception as e:
                 logger.error(f"Error reconnecting to device: {e}")
@@ -162,15 +167,20 @@ class AppState:
 
     async def set_connected_device(self, device: Any, index: int) -> None:
         """Store connected device information"""
+        # Set device object reference
         self.temp_sensor = device
         self.connected_device_name = device.name
         self.connected_device_index = index
+        # Explicitly mark connection state
+        self.sensor_state.set_connection_state(self._main_sensor_id, "connected")
 
     async def clear_connected_device(self) -> None:
         """Clear connected device information"""
         self.temp_sensor = None
         self.connected_device_name = None
         self.connected_device_index = None
+        # Explicitly mark as disconnected
+        self.sensor_state.set_connection_state(self._main_sensor_id, "disconnected")
 
 
 @dataclass 
@@ -205,7 +215,9 @@ class MultiSensorState:
     
     def is_sensor_connected(self, sensor_id: str) -> bool:
         """Check if a sensor is connected"""
-        return self.connection_states.get(sensor_id) == "connected"
+        result = self.connection_states.get(sensor_id) == "connected"
+        logger.debug(f"is_sensor_connected({sensor_id}): connection_states={self.connection_states.get(sensor_id)}, returning {result}")
+        return result
     
     def get_connected_sensors(self) -> List[str]:
         """Get list of connected sensor IDs"""

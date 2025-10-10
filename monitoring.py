@@ -8,6 +8,21 @@ from state_manager import state
 logger = logging.getLogger(__name__)
 
 
+def should_alert(sensor_id: str) -> bool:
+    """Check if alerts should be emitted for a sensor
+
+    Returns False if:
+    - Global alerts are muted
+    - Per-sensor alerts are disabled for this sensor
+    """
+    # Check global mute first
+    if state.alerts_muted:
+        return False
+
+    # Check per-sensor alerts (default True if not set)
+    return state.alerts_enabled.get(sensor_id, True)
+
+
 async def monitor_temperature():
     """Background task for temperature monitoring"""
     logger.info("Starting temperature monitoring")
@@ -156,106 +171,6 @@ async def monitor_temperature():
         logger.info("Temperature monitoring stopped")
 
 
-async def monitor_dual_sensors():
-    """Monitor temperatures from multiple connected sensors concurrently"""
-    logger.info("Starting dual sensor monitoring")
-    
-    try:
-        # Ensure database is initialized in this worker process
-        if state.db_manager.connection is None:
-            await state.db_manager.initialize()
-            
-        if state.sensor_manager is None:
-            logger.error("Sensor manager not initialized")
-            return
-        
-        connected_sensors = state.sensor_manager.state.get_connected_sensors()
-        if len(connected_sensors) < 2:
-            logger.error("Need at least 2 connected sensors for dual monitoring")
-            return
-        
-        logger.info(f"Starting monitoring for sensors: {connected_sensors}")
-        
-        # Create database runs for each sensor
-        for sensor_id in connected_sensors:
-            sensor_name = state.sensor_manager.state.sensor_names.get(sensor_id, sensor_id)
-            target_temp = state.sensor_manager.state.target_temps.get(sensor_id, 25.0)
-            
-            run_id = await state.db_manager.create_run(
-                target_temp=target_temp,
-                direction="heating",
-                sensor_id=sensor_id
-            )
-            state.sensor_manager.state.start_sensor_run(sensor_id, run_id)
-            logger.info(f"Started run {run_id} for sensor {sensor_id}")
-        
-        # Monitoring loop
-        while (hasattr(state, 'dual_monitoring') and state.dual_monitoring and
-               not state._shutdown_event.is_set()):
-            try:
-                # Get current connected sensors (create snapshot to avoid dict iteration errors)
-                connected_sensors = list(state.sensor_manager.state.get_connected_sensors())
-
-                # Read temperatures from all connected sensors concurrently
-                tasks = []
-                for sensor_id in connected_sensors:
-                    if state.sensor_manager.state.is_sensor_connected(sensor_id):
-                        task = asyncio.create_task(
-                            state.sensor_manager.read_sensor_temperature(sensor_id)
-                        )
-                        tasks.append((sensor_id, task))
-                
-                # Wait for all temperature readings with timeout
-                results = await asyncio.gather(
-                    *[task for _, task in tasks], 
-                    return_exceptions=True
-                )
-                
-                timestamp = datetime.now()
-                
-                # Process results
-                for i, (sensor_id, _) in enumerate(tasks):
-                    result = results[i]
-                    
-                    if isinstance(result, Exception):
-                        logger.error(f"Error reading sensor {sensor_id}: {result}")
-                        continue
-                    
-                    if result is not None:
-                        # Update sensor state
-                        state.sensor_manager.state.update_temperature(
-                            sensor_id, result, timestamp
-                        )
-                        
-                        # Log to database
-                        run_id = state.sensor_manager.state.active_runs.get(sensor_id)
-                        if run_id:
-                            await state.db_manager.record_temperature(
-                                run_id, result, sensor_id=sensor_id
-                            )
-                
-                # Wait before next reading
-                await asyncio.sleep(1)
-                
-            except Exception as e:
-                logger.error(f"Error in dual monitoring loop: {e}")
-                await asyncio.sleep(1)
-    
-    except Exception as e:
-        logger.error(f"Error in dual sensor monitoring: {e}")
-        raise
-    finally:
-        # Stop monitoring runs
-        if state.sensor_manager:
-            for sensor_id in state.sensor_manager.state.active_runs.keys():
-                state.sensor_manager.state.stop_sensor_run(sensor_id)
-        
-        if hasattr(state, 'dual_monitoring'):
-            state.dual_monitoring = False
-        
-        logger.info("Dual sensor monitoring stopped")
-
-
 async def monitor_sensors():
     """Unified background task for monitoring 1 to N sensors concurrently
 
@@ -396,7 +311,7 @@ async def monitor_sensors():
                         # AlertManager remains active for differential and system alerts
                         
                         # Send direction-aware notifications for target reached/approaching
-                        if state.notifications_enabled:
+                        if state.notifications_enabled and should_alert(sensor_id):
                             # Call simplified notification handler
                             approaching_alerted[sensor_id], target_alerted[sensor_id] = \
                                 await handle_sensor_notifications(
@@ -408,7 +323,7 @@ async def monitor_sensors():
                                 )
 
                 # Check for differential alerts (cross-sensor) if we have multiple sensors
-                if len(connected_sensors) >= 2 and state.alert_manager:
+                if len(connected_sensors) >= 2 and state.alert_manager and not state.alerts_muted:
                     temps = state.sensor_state.get_all_current_temperatures()
                     if len(temps) >= 2:
                         differential_alert = state.alert_manager.check_differential_alert(

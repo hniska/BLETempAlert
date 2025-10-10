@@ -9,10 +9,10 @@ tests/
 ├── unit/                          # Unit tests (fast, no external dependencies)
 │   ├── test_config_manager.py     # Configuration management tests
 │   ├── test_database_manager.py   # Database operations tests
-│   ├── test_dual_sensor_state.py  # Dual sensor state tests
+│   ├── test_multi_sensor_state.py # Multi-sensor state tests
 │   └── test_monitoring_notifications.py  # Monitoring & notification logic tests
 ├── e2e/                           # End-to-end tests (require running server)
-│   ├── test_dual_sensor_workflow.py      # Dual sensor UI workflow tests
+│   ├── test_multi_sensor_workflow.py      # Multi-sensor UI workflow tests
 │   └── test_monitoring_and_notifications.py  # Full monitoring workflow tests
 └── conftest.py                    # Shared test fixtures
 ```
@@ -79,7 +79,7 @@ pytest tests/e2e/ -v -m e2e
 pytest tests/e2e/test_monitoring_and_notifications.py -v
 
 # Run only UI workflow tests (Playwright)
-pytest tests/e2e/test_dual_sensor_workflow.py -v
+pytest tests/e2e/test_multi_sensor_workflow.py -v
 
 # Run with visible browser (for debugging)
 pytest tests/e2e/ -v --headed
@@ -149,9 +149,9 @@ pytest --cov=. --cov-report=html tests/unit/
 - `test_notifications_sent_when_enabled`: Verifies notifications sent when enabled
 - `test_notifications_not_sent_when_disabled`: Verifies notifications NOT sent when disabled
 
-#### TestDualSensorMonitoring
-- `test_dual_sensor_monitoring_produces_updates`: Verifies dual sensor SSE updates
-- `test_dual_sensor_notifications_per_sensor`: Verifies per-sensor notifications
+#### TestMultiSensorMonitoring
+- `test_multi_sensor_monitoring_produces_updates`: Verifies multi-sensor SSE updates
+- `test_multi_sensor_notifications_per_sensor`: Verifies per-sensor notifications
 
 #### TestMonitoringErrorHandling
 - `test_monitoring_handles_disconnection_gracefully`: Verifies graceful error handling
@@ -160,12 +160,12 @@ pytest --cov=. --cov-report=html tests/unit/
 #### TestCompleteWorkflow
 - `test_complete_single_sensor_workflow_with_notifications`: Complete end-to-end test
 
-### E2E Tests: `test_dual_sensor_workflow.py`
+### E2E Tests: `test_multi_sensor_workflow.py`
 
-#### TestDualSensorButtons
-Tests all button functionality and visual feedback for dual sensor mode.
+#### TestMultiSensorButtons
+Tests all button functionality and visual feedback for multi-sensor mode.
 
-#### TestDualSensorErrorScenarios
+#### TestMultiSensorErrorScenarios
 Tests error handling and edge cases.
 
 ## Test Fixtures

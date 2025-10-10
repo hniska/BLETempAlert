@@ -22,35 +22,37 @@ The Temperature Monitor application now supports monitoring multiple PASCO BLE t
 2. Sensors powered on and in range
 3. Application running on compatible device with BLE support
 
-### Single Sensor Mode (Default)
+### Unified Multi-Sensor Interface
 
-The application starts in single-sensor mode with a "main" sensor:
+The application uses a unified interface that automatically adapts based on the number of connected sensors:
 
-1. Click **"Scan for Devices"** to discover BLE sensors
-2. Select your sensor from the dropdown
-3. Click **"Connect"**
-4. Set target temperature (optional)
-5. Click **"Start Monitoring"**
+#### Single Sensor (Automatic)
+When only one sensor is connected, the interface shows the familiar large temperature display with minimal controls.
 
-This mode works exactly as before - no changes needed.
+#### Multi-Sensor Focus Mode (Automatic)
+When multiple sensors are connected, the interface switches to **Focus Mode**:
+- **Focused Sensor**: Large display for the primary sensor you're monitoring
+- **Sensor Strip**: Compact cards for other sensors (click to focus)
+- **Setup Panel**: Collapsible management controls (⚙️ Sensor Setup)
 
-### Multi-Sensor Mode
+#### Getting Started
 
-#### Method 1: Using Sensor Management UI
+1. **Expand Setup Panel**: Click "⚙️ Sensor Setup" to access management controls
+2. **Scan for Devices**: Click "Scan for Devices" to discover BLE sensors
+3. **Add Sensors**: Click "+ Add Sensor" to create sensor slots
+4. **Connect Sensors**: Select devices and click "Connect" for each sensor
+5. **Configure Alerts**: Toggle "Enable Alerts" for each sensor individually
+6. **Start Monitoring**: Click "Start Monitoring" to begin real-time updates
 
-1. Navigate to `/sensors/manage` (or add a link to your main page)
-2. Click **"+ Add Sensor"** to create a new sensor slot
-3. The new sensor appears as a card (e.g., "Sensor 1")
-4. For each sensor:
-   - Select a BLE device from the dropdown
-   - Click **"Connect"**
-   - Set target temperature (°C)
-   - Click **"Set"**
-5. Once all sensors are connected, click **"Start Monitoring"**
+#### Focus Switching
 
-#### Method 2: Using API Endpoints
+- Click any compact sensor card to make it the focused (large) display
+- The focused sensor persists across page reloads
+- Easily monitor one sensor closely while watching others peripherally
 
-Add sensors programmatically:
+#### API Usage
+
+Add and manage sensors programmatically:
 ```bash
 # Add a sensor
 curl -X POST http://localhost:5001/sensors/add \
@@ -63,6 +65,13 @@ curl -X POST http://localhost:5001/sensors/sensor_1/connect \
 # Set target temperature
 curl -X POST http://localhost:5001/sensors/sensor_1/target \
   -d "target_temp=0.0"
+
+# Toggle alerts for a sensor
+curl -X POST http://localhost:5001/sensors/sensor_1/alerts \
+  -d "enabled=on"
+
+# Change focus to a different sensor
+curl -X POST http://localhost:5001/sensors/sensor_2/focus
 ```
 
 ## Sensor Management
@@ -122,22 +131,18 @@ curl -X POST http://localhost:5001/sensors/sensor_1/target \
 
 ### Viewing Real-Time Data
 
-The display adapts based on sensor count:
+The interface automatically adapts based on sensor count:
 
-**1 Sensor**: Large single display
-- Shows current temperature (large font)
-- Shows target temperature
-- Shows last update time
+**Single Sensor**: Large, familiar display
+- Current temperature (6rem font)
+- Target temperature and status
+- Last update time
 
-**2-4 Sensors**: 2-column grid
-- Each sensor has a card
-- Medium font size (3-4rem)
-- Shows name, temp, target, time
-
-**5+ Sensors**: 3-column grid
-- Compact cards
-- Smaller font size (2rem)
-- Efficient use of space
+**Multi-Sensor Focus Mode**:
+- **Focused Display**: Large primary sensor (responsive font: 2 sensors = 6rem, 5 sensors = 4rem)
+- **Sensor Strip**: Horizontal row of compact sensor cards above the focused display
+- **Click to Focus**: Click any compact card to make it the focused sensor
+- **Alert Indicators**: 🔔/🔕 icons show per-sensor alert status
 
 ### Monitoring Behavior
 
@@ -154,20 +159,24 @@ The display adapts based on sensor count:
 
 ### Per-Sensor Alerts
 
-Each sensor has independent alert thresholds:
+Each sensor can have alerts enabled/disabled independently:
 
-**Alert Triggers**:
-- Temperature >2°C from target (configurable)
-- Target reached (within 0.5°C)
-- Approaching target (within 2°C)
-- Exceeded target (>2°C over)
+**Per-Sensor Alert Control**:
+- Toggle "Enable Alerts" for each sensor in the setup panel
+- When disabled: Pure monitoring mode (no audio/visual alerts)
+- When enabled: Full alert functionality with notifications
 
-**Alert Priorities**:
-- **High**: Temperature differs by >10°C from target
-- **Medium**: Temperature differs by >4°C from target
-- **Low**: Approaching target
+**Alert Triggers** (when enabled):
+- Target reached (within 0.5°C of target)
+- Approaching target (within 2°C of target)
+- Temperature exceeded (configurable thresholds)
 
-**Cooldown**: 60 seconds between alerts per sensor (prevents spam)
+**Alert Status Display**:
+- **Enabled**: Shows "Alerts: Enabled" (green text)
+- **Disabled**: Shows "Alerts: Disabled" (gray text)
+- **Muted**: Shows "Alerts: Disabled" when global mute is active
+
+**Global Mute**: "Mute All Alerts" button silences all sensors temporarily
 
 ### Differential Alerts
 
@@ -204,7 +213,7 @@ Content-Type: application/x-www-form-urlencoded
 sensor_name=My Sensor&target_temp=25.0
 ```
 
-**Response**: Updated sensor management UI (HTML)
+**Response**: Updated setup panel UI (HTML)
 
 #### Connect Sensor
 ```http
@@ -230,6 +239,30 @@ Content-Type: application/x-www-form-urlencoded
 
 target_temp=30.0
 ```
+
+#### Toggle Sensor Alerts
+```http
+POST /sensors/{sensor_id}/alerts
+Content-Type: application/x-www-form-urlencoded
+
+enabled=on|off
+```
+
+Enables/disables alerts for the specified sensor.
+
+#### Change Focus
+```http
+POST /sensors/{sensor_id}/focus
+```
+
+Makes the specified sensor the focused (large) display.
+
+#### Global Mute Toggle
+```http
+POST /sensors/alerts/mute-all
+```
+
+Toggles global alert mute state.
 
 #### Remove Sensor
 ```http

@@ -4,6 +4,7 @@ from fasthtml.common import (
 )
 from typing import Optional, List, Any, Dict
 from state_manager import state
+from datetime import datetime
 
 BUTTON_STYLE = "width: 250px; height: 40px; line-height: 1; padding: 0;"
 
@@ -16,7 +17,7 @@ def temp_monitor_ui(
     """Generate temperature monitor UI with PicoCSS styling"""
     temp_font_size = (
         state.config_manager.display_config.maximized_font_size
-        if state.maximized else "6rem"
+        if state.maximized else "8rem"
     )
     
     return Div(
@@ -108,29 +109,12 @@ def maximize_controls() -> Form:
             Input(
                 type="checkbox",
                 name="maximized",
+                checked=state.maximized,
                 role="switch",
                 hx_post="/toggle-maximize",
-                hx_target="#temperature-display"
+                hx_target="#multi-sensor-display"
             ),
             "Maximize Temperature Display"
-        ),
-        cls="card"
-    )
-
-def dual_sensor_mode_controls() -> Form:
-    """Generate dual sensor mode toggle control"""
-    return Form(
-        Label(
-            Input(
-                type="checkbox",
-                name="dual_sensor_mode",
-                role="switch",
-                checked=state.dual_sensor_mode,  # Sync with backend state
-                hx_post="/toggle-dual-sensor-mode",
-                hx_trigger="change",
-                onchange="setTimeout(() => window.location.reload(), 100)"
-            ),
-            "Enable Dual Sensor Mode"
         ),
         cls="card"
     )
@@ -250,10 +234,10 @@ def sensor_management_card(sensor_id: str, sensor_name: str, devices: List[Any],
         
         # Temperature display
         Div(
-            P(
-                f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
-                style="font-size: 2.5rem; font-weight: bold; margin: 0; text-align: center;"
-            ),
+        P(
+            f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
+            style="font-size: 3.5rem; font-weight: bold; margin: 0; text-align: center;"
+        ),
             Div(
                 Label("Target:", style="font-size: 0.875rem; margin-right: 0.5rem;"),
                 target_form,
@@ -262,132 +246,26 @@ def sensor_management_card(sensor_id: str, sensor_name: str, devices: List[Any],
             id=f"{sensor_id}-temp-display",
             style="text-align: center; margin-bottom: 1rem;"
         ),
+
+        # Alert toggle
+        Form(
+            Label(
+                Input(
+                    type="checkbox",
+                    name="enabled",
+                    checked=state.alerts_enabled.get(sensor_id, True),
+                    role="switch"
+                ),
+                "Enable Alerts"
+            ),
+            hx_post=f"/sensors/{sensor_id}/alerts",
+            hx_swap="none",
+            style="margin-bottom: 1rem;"
+        ),
         
         cls="card",
         id=f"{sensor_id}-card",
         style="height: 100%;"
-    )
-
-def dual_sensor_connection_ui(devices: List[Any], manager: Optional[Any] = None) -> Div:
-    """Generate improved dual sensor connection UI with individual sensor cards"""
-    
-    # Scan button
-    scan_button = Button(
-        "Scan for Devices",
-        cls="primary",
-        style=BUTTON_STYLE + " margin-bottom: 1rem;",
-        hx_post="/dual-scan",
-        hx_target="#dual-sensor-container"
-    )
-    
-    # Individual sensor management cards
-    sensor1_card = sensor_management_card("sensor_1", "Primary Sensor", devices, manager)
-    sensor2_card = sensor_management_card("sensor_2", "Secondary Sensor", devices, manager)
-    
-    # Master controls
-    master_controls = Div(
-        Button(
-            "Connect All Available",
-            cls="primary",
-            style="margin-right: 0.5rem;",
-            hx_post="/connect-all-sensors",
-            hx_target="#dual-sensor-cards",
-            data_testid="connect-all-button"
-        ),
-        Button(
-            "Disconnect All",
-            cls="secondary", 
-            hx_post="/disconnect-all-sensors",
-            hx_target="#dual-sensor-cards",
-            data_testid="disconnect-all-button"
-        ),
-        style="text-align: center; margin-top: 1rem;"
-    ) if devices else None
-    
-    return Div(
-        H3("Dual Sensor Management"),
-        scan_button,
-        # Stable selector for E2E tests
-        Div(
-            sensor1_card,
-            sensor2_card,
-            id="dual-sensor-cards",
-            cls="grid",
-            style="grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;"
-        ),
-        
-        master_controls,
-        id="dual-sensor-connection",
-        data_testid="dual-sensor-management"
-    )
-
-def dual_temp_displays_content(sensor1_temp: Optional[float], sensor1_target: Optional[float],
-                               sensor2_temp: Optional[float], sensor2_target: Optional[float],
-                               sensor1_name: str = "Sensor 1", sensor2_name: str = "Sensor 2") -> Div:
-    """Generate just the dual sensor temperature display grid (for SSE updates)"""
-
-    temp_font_size = (
-        state.config_manager.display_config.maximized_font_size
-        if state.maximized else "4rem"
-    )
-
-    return Div(
-        # Sensor 1 display
-        Article(
-            H4(sensor1_name),
-            P(
-                f"{sensor1_temp:.1f}°C" if sensor1_temp is not None else "N/A",
-                style=f"font-size: {temp_font_size}; font-weight: bold; margin: 0; text-align: center;",
-                id="sensor-1-temp-value"
-            ),
-            P(
-                f"Target: {sensor1_target:.1f}°C" if sensor1_target is not None else "No target set",
-                style="font-size: 1rem; color: var(--muted-color); text-align: center;"
-            ),
-            cls="card",
-            style="text-align: center;",
-            id="sensor-1-temp-display"
-        ),
-        # Sensor 2 display
-        Article(
-            H4(sensor2_name),
-            P(
-                f"{sensor2_temp:.1f}°C" if sensor2_temp is not None else "N/A",
-                style=f"font-size: {temp_font_size}; font-weight: bold; margin: 0; text-align: center;",
-                id="sensor-2-temp-value"
-            ),
-            P(
-                f"Target: {sensor2_target:.1f}°C" if sensor2_target is not None else "No target set",
-                style="font-size: 1rem; color: var(--muted-color); text-align: center;"
-            ),
-            cls="card",
-            style="text-align: center;",
-            id="sensor-2-temp-display"
-        ),
-        cls="grid",
-        style="grid-template-columns: 1fr 1fr; gap: 1rem;",
-        id="dual-temp-displays"
-    )
-
-def dual_temp_monitor_ui(sensor1_temp: Optional[float], sensor1_target: Optional[float],
-                        sensor2_temp: Optional[float], sensor2_target: Optional[float],
-                        sensor1_name: str = "Sensor 1", sensor2_name: str = "Sensor 2") -> Div:
-    """Generate dual sensor temperature monitor UI (for initial render)"""
-
-    return Div(
-        H3("Temperature Monitoring"),
-        Div(
-            dual_temp_displays_content(
-                sensor1_temp, sensor1_target,
-                sensor2_temp, sensor2_target,
-                sensor1_name, sensor2_name
-            ),
-            id="dual-temp-display-container",
-            sse_swap="message"
-        ),
-        hx_ext="sse",
-        sse_connect="/dual-temperature-stream",
-        id="dual-temperature-display"
     )
 
 def single_target_temp_form() -> Form:
@@ -413,69 +291,238 @@ def single_target_temp_form() -> Form:
         cls="card"
     )
 
-def dual_target_temp_form() -> Form:
-    """Generate dual sensor target temperature form"""
-    return Form(
-        H4("Set Target Temperatures"),
-        Div(
-            Label("Sensor 1 Target (°C)"),
-            Input(
-                type="number",
-                step="0.1",
-                name="sensor1_target",
-                placeholder="25.0",
-                style=BUTTON_STYLE
-            ),
-            Label("Sensor 2 Target (°C)"),
-            Input(
-                type="number",
-                step="0.1",
-                name="sensor2_target",
-                placeholder="30.0",
-                style=BUTTON_STYLE
-            ),
-            cls="grid",
-            style="grid-template-columns: 1fr 1fr; gap: 1rem;"
-        ),
-        Button(
-            "Set Targets",
-            type="submit",
-            cls="primary",
-            style=BUTTON_STYLE
-        ),
-        hx_post="/set-dual-targets",
-        hx_target="#dual-temperature-display",
-        cls="card"
+def get_focused_font_size(sensor_count: int) -> str:
+    """Calculate focused sensor font size based on active sensor count"""
+    # Base font sizes increased for better visibility
+    base_font_map = {1: "8rem", 2: "8rem", 3: "7rem", 4: "6rem", 5: "5rem"}
+    maximized_font_map = {1: "12rem", 2: "10rem", 3: "9rem", 4: "8rem", 5: "7rem"}
+    
+    if state.maximized:
+        return maximized_font_map.get(sensor_count, "6rem")
+    else:
+        return base_font_map.get(sensor_count, "4rem")
+
+def multi_sensor_view() -> Div:
+    """Main orchestrator for multi-sensor UI - adapts based on sensor count"""
+    connected = state.sensor_state.get_connected_sensors()
+
+    if len(connected) == 0:
+        return Div("No sensors connected. Expand setup panel to add sensors.", cls="card")
+
+    if len(connected) == 1:
+        # Single sensor: use existing clean UI
+        sensor_id = connected[0]
+        return temp_monitor_ui(
+            current_temp=state.sensor_state.current_temps.get(sensor_id),
+            target_temp=state.sensor_state.target_temps.get(sensor_id),
+            last_update=state.sensor_state.last_updates.get(sensor_id),
+            error_message=None
+        )
+
+    # Multiple sensors: use Focus Mode layout
+    return focus_mode_layout(connected)
+
+def focus_mode_layout(connected_sensors: List[str]) -> Div:
+    """Focus Mode layout with compact sensor cards and one focused display"""
+    sensor_count = len(connected_sensors)
+
+    # Create compact sensor cards strip
+    compact_cards = []
+    focused_sensor_id = state.focused_sensor_id
+
+    # Default to first sensor if none focused
+    if focused_sensor_id is None or focused_sensor_id not in connected_sensors:
+        focused_sensor_id = connected_sensors[0]
+        state.focused_sensor_id = focused_sensor_id
+
+    for sensor_id in connected_sensors:
+        is_focused = (sensor_id == focused_sensor_id)
+        if not is_focused:  # Only show non-focused sensors in compact strip
+            compact_cards.append(compact_sensor_card(sensor_id))
+
+    # Focused sensor display
+    focused_display = focused_sensor_display(focused_sensor_id, sensor_count)
+
+    return Div(
+        # Compact sensor cards strip
+        Div(*compact_cards, cls="compact-sensor-strip", style="display: flex; gap: 1rem; margin-bottom: 2rem; flex-wrap: wrap;"),
+        # Focused sensor display
+        focused_display,
+        cls="focus-mode-layout"
     )
 
-def dual_monitoring_controls(monitoring_active: bool = False) -> Div:
-    """Generate dual sensor monitoring controls with state-based styling"""
+def compact_sensor_card(sensor_id: str) -> Article:
+    """Small sensor display for the horizontal strip"""
+    current_temp = state.sensor_state.current_temps.get(sensor_id)
+    target_temp = state.sensor_state.target_temps.get(sensor_id)
+    sensor_name = state.sensor_state.sensor_names.get(sensor_id, sensor_id)
+
+    # Alert indicator
+    alerts_enabled = state.alerts_enabled.get(sensor_id, True)
+    alert_indicator = "🔔" if alerts_enabled else "🔕"
+
+    return Article(
+        H4(sensor_name, style="margin: 0 0 0.5rem 0; font-size: 0.875rem;"),
+        P(
+            f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
+            style="font-size: 2.5rem; font-weight: bold; margin: 0; text-align: center;"
+        ),
+        P(
+            f"Target: {target_temp:.1f}°C" if target_temp is not None else "No target",
+            style="font-size: 0.75rem; color: var(--muted-color); text-align: center; margin: 0.25rem 0;"
+        ),
+        P(alert_indicator, style="text-align: center; margin: 0;"),
+        cls="card compact-sensor-card",
+        style="min-width: 120px; text-align: center; cursor: pointer;",
+        hx_post=f"/sensors/{sensor_id}/focus",
+        hx_target=".focus-mode-layout",
+        hx_swap="outerHTML"
+    )
+
+def focused_sensor_display(sensor_id: str, total_sensor_count: int) -> Article:
+    """Large focused sensor display with responsive font sizing"""
+    current_temp = state.sensor_state.current_temps.get(sensor_id)
+    target_temp = state.sensor_state.target_temps.get(sensor_id)
+    last_update = state.sensor_state.last_updates.get(sensor_id)
+    sensor_name = state.sensor_state.sensor_names.get(sensor_id, sensor_id)
+
+    # Responsive font size
+    temp_font_size = get_focused_font_size(total_sensor_count)
+
+    # Alert status
+    alerts_enabled = state.alerts_enabled.get(sensor_id, True)
+    global_muted = state.alerts_muted
+    alert_status = "Disabled" if not alerts_enabled or global_muted else "Enabled"
+    alert_color = "var(--muted-color)" if not alerts_enabled or global_muted else "var(--form-element-valid-border-color)"
+
+    return Article(
+        Div(
+            H4(sensor_name, style="margin: 0 0 1rem 0; text-align: center;"),
+            P(
+                f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
+                style=f"font-size: {temp_font_size}; font-weight: bold; margin: 0; text-align: center;"
+            ),
+            P(
+                f"Target: {target_temp:.1f}°C" if target_temp is not None else "Not set",
+                style="font-size: 1.25rem; color: var(--muted-color); text-align: center; margin: 0.5rem 0;"
+            ),
+            P(
+                f"Alerts: {alert_status}",
+                style=f"font-size: 1rem; color: {alert_color}; text-align: center; margin: 0.5rem 0;"
+            ),
+            P(
+                f"Last Update: {last_update.strftime('%H:%M:%S')}" if last_update else "No updates yet",
+                style="font-size: 0.875rem; color: var(--muted-color); text-align: center; margin: 0;"
+            ),
+            style="text-align: center;"
+        ),
+        cls="card focused-sensor-display",
+        id=f"{sensor_id}-focused-display"
+    )
+
+def sensor_setup_panel() -> Div:
+    """Collapsible sensor setup panel with management controls"""
+    # Check if panel should be expanded (first visit or localStorage)
+    # For now, default to expanded on first load with sensors, collapsed otherwise
+    should_expand = len(state.sensor_state.get_connected_sensors()) == 0
+
+    panel_content = Div(
+        # Scan button
+        Button(
+            "Scan for Devices",
+            cls="primary",
+            style="width: 200px; margin-bottom: 1rem;",
+            hx_post="/scan",
+            hx_target="#sensor-management-container"
+        ),
+
+        # Sensor management UI (existing)
+        sensor_management_ui(
+            sensors=[
+                {
+                    'sensor_id': sid,
+                    'name': state.sensor_state.sensor_names.get(sid, sid),
+                    'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                    'connected': state.sensor_state.is_sensor_connected(sid)
+                }
+                for sid in state.sensor_state.sensors.keys()
+            ],
+            available_devices=state.found_devices
+        ),
+
+        # Global mute toggle
+        Form(
+            Label(
+                Input(
+                    type="checkbox",
+                    name="alerts_muted",
+                    checked=state.alerts_muted,
+                    role="switch"
+                ),
+                "Mute All Alerts"
+            ),
+            style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-color);",
+            hx_post="/sensors/alerts/mute-all",
+            hx_swap="none"
+        ),
+
+        id="sensor-setup-content",
+        style="display: block;" if should_expand else "display: none;"
+    )
+
+    toggle_button = Button(
+        "⚙️ Sensor Setup",
+        cls="secondary outline",
+        style="width: 200px; margin-bottom: 1rem;",
+        onclick="toggleSetupPanel()"
+    )
+
     return Div(
-        Form(
-            Button(
-                "Start Dual Monitoring",
-                type="submit",
-                cls="secondary" if monitoring_active else "primary",  # Gray when active
-                style=BUTTON_STYLE,
-                disabled=monitoring_active  # Disable when already monitoring
-            ),
-            hx_post="/start-dual-monitoring",
-            hx_target="#dual-monitoring-container",
-            hx_swap="outerHTML"
-        ),
-        Form(
-            Button(
-                "Stop Monitoring",
-                type="submit",
-                cls="primary" if monitoring_active else "secondary",  # Blue when can stop
-                style=BUTTON_STYLE,
-                disabled=not monitoring_active  # Disable when not monitoring
-            ),
-            hx_post="/stop-dual-monitoring",
-            hx_target="#dual-monitoring-container",
-            hx_swap="outerHTML"
-        ),
-        cls="card"
+        toggle_button,
+        panel_content,
+        Script("""
+            function toggleSetupPanel() {
+                const content = document.getElementById('sensor-setup-content');
+                const button = event.target;
+                if (content.style.display === 'none') {
+                    content.style.display = 'block';
+                    button.textContent = '⚙️ Sensor Setup ▲';
+                    try {
+                        localStorage.setItem('setupPanelExpanded', 'true');
+                    } catch (e) {
+                        // Graceful fallback if localStorage unavailable (privacy mode)
+                        console.warn('localStorage unavailable:', e);
+                    }
+                } else {
+                    content.style.display = 'none';
+                    button.textContent = '⚙️ Sensor Setup ▼';
+                    try {
+                        localStorage.setItem('setupPanelExpanded', 'false');
+                    } catch (e) {
+                        // Graceful fallback if localStorage unavailable (privacy mode)
+                        console.warn('localStorage unavailable:', e);
+                    }
+                }
+            }
+
+            // Initialize from localStorage
+            document.addEventListener('DOMContentLoaded', function() {
+                let shouldExpand = true; // Default to expanded
+                try {
+                    shouldExpand = localStorage.getItem('setupPanelExpanded') !== 'false';
+                } catch (e) {
+                    // Graceful fallback if localStorage unavailable (privacy mode)
+                    console.warn('localStorage unavailable:', e);
+                }
+                const content = document.getElementById('sensor-setup-content');
+                const button = document.querySelector('button[onclick*="toggleSetupPanel"]');
+                if (content && button) {
+                    content.style.display = shouldExpand ? 'block' : 'none';
+                    button.textContent = shouldExpand ? '⚙️ Sensor Setup ▲' : '⚙️ Sensor Setup ▼';
+                }
+            });
+        """),
+        id="sensor-setup-panel"
     )
 
 def notification_controls(notifications_enabled: bool) -> Div:
@@ -641,7 +688,9 @@ def sensor_management_ui(sensors: List[Dict[str, Any]], available_devices: List[
             ) for i, device in enumerate(available_devices)] if available_devices else [
                 Option("No devices found", disabled=True)
             ],
-            name=f"{sensor_id}_device",
+            # Name must match route param expected by /sensors/{sensor_id}/connect
+            name="device_index",
+            id=f"{sensor_id}-device-select",
             style="width: 100%; margin-bottom: 0.5rem;",
             disabled=is_connected
         )
