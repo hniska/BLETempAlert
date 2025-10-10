@@ -17,6 +17,7 @@ from playwright.sync_api import Page, expect
 import subprocess
 import time
 import os
+from .helpers import global_FAKE_EVENTSOURCE_SCRIPT
 
 
 def wait_for_htmx_settle(page: Page, timeout_ms: int = 5000):
@@ -421,6 +422,86 @@ class TestMultiSensorErrorScenarios:
 
             # Verify checkbox is unchecked
             expect(mute_checkbox).not_to_be_checked()
+
+    def test_global_mute_blocks_ui_alerts(self, page_fixture: Page, server):
+        """Test that global mute suppresses UI alerts when enabled."""
+        page_fixture.goto(server + "?test=1")
+
+        # Expand setup panel and enable global mute
+        page_fixture.evaluate("""
+            const content = document.getElementById('sensor-setup-content');
+            if (content) content.style.display = 'block';
+        """)
+        wait_for_htmx_settle(page_fixture)
+
+        mute_checkbox = page_fixture.locator('input[name="alerts_muted"]')
+        expect(mute_checkbox).to_be_visible()
+        mute_checkbox.check()
+        wait_for_htmx_settle(page_fixture)
+
+        # Install Fake EventSource and emit a ui-alert event
+        page_fixture.add_init_script(global_FAKE_EVENTSOURCE_SCRIPT)
+        page_fixture.evaluate("""
+            window.__fakeES._emit('ui-alert', JSON.stringify({
+                audioId: 'temp-warning',
+                message: 'Approaching target temperature!'
+            }));
+        """)
+
+        # Assert toast/dialog does not appear
+        toast = page_fixture.locator('[data-testid="alert-toast"]')
+        expect(toast).not_to_be_visible()
+
+    def test_global_mute_blocks_per_sensor_alerts(self, page_fixture: Page, server):
+        """Test that global mute suppresses per-sensor alerts when enabled."""
+        page_fixture.goto(server + "?test=1")
+
+        # Enable mute
+        page_fixture.evaluate("""
+            const content = document.getElementById('sensor-setup-content');
+            if (content) content.style.display = 'block';
+        """)
+        wait_for_htmx_settle(page_fixture)
+        page_fixture.locator('input[name="alerts_muted"]').check()
+        wait_for_htmx_settle(page_fixture)
+
+        # Start monitoring flow: add sensor, set target, simulate temp near target
+        # Use Fake EventSource to emit a 'ui-alert' that would represent per-sensor alert
+        page_fixture.add_init_script(global_FAKE_EVENTSOURCE_SCRIPT)
+        page_fixture.evaluate("""
+            window.__fakeES._emit('ui-alert', JSON.stringify({
+                audioId: 'temp-alert',
+                message: 'Target reached!',
+                sensor_id: 'sensor_1'
+            }));
+        """)
+
+        # Assert no alert UI
+        expect(page_fixture.locator('[data-testid="alert-toast"]')).not_to_be_visible()
+
+    def test_global_mute_blocks_differential_alerts(self, page_fixture: Page, server):
+        """Test that global mute suppresses differential alerts when enabled."""
+        page_fixture.goto(server + "?test=1")
+
+        # Enable mute
+        page_fixture.evaluate("""
+            const content = document.getElementById('sensor-setup-content');
+            if (content) content.style.display = 'block';
+        """)
+        wait_for_htmx_settle(page_fixture)
+        page_fixture.locator('input[name="alerts_muted"]').check()
+
+        # Emit differential-style alert via Fake EventSource payload
+        page_fixture.add_init_script(global_FAKE_EVENTSOURCE_SCRIPT)
+        page_fixture.evaluate("""
+            window.__fakeES._emit('ui-alert', JSON.stringify({
+                audioId: 'temp-alert',
+                message: 'Large temperature difference detected',
+            }));
+        """)
+
+        # Assert no alert UI
+        expect(page_fixture.locator('[data-testid="alert-toast"]')).not_to_be_visible()
 
 
 # Run with: pytest tests/e2e/test_multi_sensor_workflow.py -v
