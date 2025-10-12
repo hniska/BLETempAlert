@@ -1,3 +1,7 @@
+:root {
+    --font-size-multiplier: 1.0;
+}
+
 .fh-toast-container {
     position: fixed !important;
     bottom: 1rem !important;

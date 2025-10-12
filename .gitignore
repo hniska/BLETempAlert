@@ -169,3 +169,7 @@ cython_debug/
 test-results/
 playwright-report/
 playwright/.cache/
+# Database files
+data/*.db
+data/*.db-*
+

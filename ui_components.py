@@ -15,18 +15,20 @@ def temp_monitor_ui(
     error_message: Optional[str] = None
 ) -> Div:
     """Generate temperature monitor UI with PicoCSS styling"""
-    temp_font_size = (
+    base_font_size = (
         state.config_manager.display_config.maximized_font_size
         if state.maximized else "8rem"
     )
-    
+    # Apply font size multiplier using calc()
+    temp_font_size = f"calc({base_font_size} * var(--font-size-multiplier, 1.0))"
+
     return Div(
         # Error message section
         Div(
             P(error_message, role="alert"),
             cls="error"
         ) if error_message else None,
-        
+
         Div(
             H4("Current Temperature"),
             P(
@@ -102,20 +104,113 @@ def alert_dialog() -> Dialog:
         role="alertdialog"
     )
 
-def maximize_controls() -> Form:
-    """Generate maximize checkbox control"""
-    return Form(
-        Label(
+def font_size_controls() -> Div:
+    """Generate font size slider control with localStorage persistence"""
+    return Div(
+        H4("Font Size", style="margin-bottom: 0.5rem; font-size: 1rem;"),
+        Div(
+            Label("Small", style="font-size: 0.75rem; color: var(--muted-color);"),
             Input(
-                type="checkbox",
-                name="maximized",
-                checked=state.maximized,
-                role="switch",
-                hx_post="/toggle-maximize",
-                hx_target="#multi-sensor-display"
+                type="range",
+                name="font_size",
+                min="50",
+                max="200",
+                step="25",
+                value="100",
+                id="font-size-slider",
+                style="flex: 1; margin: 0 0.5rem;",
+                oninput="updateFontSize(this.value)"
             ),
-            "Maximize Temperature Display"
+            Label("XL", style="font-size: 0.75rem; color: var(--muted-color);"),
+            style="display: flex; align-items: center; gap: 0.5rem;"
         ),
+        P(
+            id="font-size-display",
+            style="font-size: 0.75rem; color: var(--muted-color); text-align: center; margin-top: 0.25rem;"
+        ),
+        Script("""
+            function updateFontSize(value) {
+                const multiplier = value / 100;
+                document.documentElement.style.setProperty('--font-size-multiplier', multiplier);
+
+                // Update display text
+                const displayText = value === '100' ? 'Default (100%)' : `${value}%`;
+                document.getElementById('font-size-display').textContent = displayText;
+
+                // Save to localStorage
+                try {
+                    localStorage.setItem('fontSize', value);
+                } catch (e) {
+                    console.warn('localStorage unavailable:', e);
+                }
+            }
+
+            // Initialize from localStorage on page load
+            document.addEventListener('DOMContentLoaded', function() {
+                let savedFontSize = '100';
+                try {
+                    savedFontSize = localStorage.getItem('fontSize') || '100';
+                } catch (e) {
+                    console.warn('localStorage unavailable:', e);
+                }
+
+                const slider = document.getElementById('font-size-slider');
+                if (slider) {
+                    slider.value = savedFontSize;
+                    updateFontSize(savedFontSize);
+                }
+            });
+        """),
+        cls="card"
+    )
+
+def maximize_controls() -> Div:
+    """Generate maximize checkbox control with localStorage persistence"""
+    return Div(
+        Form(
+            Label(
+                Input(
+                    type="checkbox",
+                    name="maximized",
+                    checked=state.maximized,
+                    role="switch",
+                    id="maximize-toggle",
+                    hx_post="/toggle-maximize",
+                    hx_target="#multi-sensor-display",
+                    onchange="saveMaximizeState(this.checked)"
+                ),
+                "Maximize Temperature Display"
+            )
+        ),
+        Script("""
+            function saveMaximizeState(isMaximized) {
+                try {
+                    localStorage.setItem('maximized', isMaximized ? 'true' : 'false');
+                } catch (e) {
+                    console.warn('localStorage unavailable:', e);
+                }
+            }
+
+            // Initialize maximize state from localStorage on page load
+            document.addEventListener('DOMContentLoaded', function() {
+                try {
+                    const savedMaximized = localStorage.getItem('maximized');
+                    if (savedMaximized !== null) {
+                        const toggle = document.getElementById('maximize-toggle');
+                        const shouldBeMaximized = savedMaximized === 'true';
+
+                        // Only trigger if state differs from current
+                        if (toggle && toggle.checked !== shouldBeMaximized) {
+                            toggle.checked = shouldBeMaximized;
+                            // Trigger htmx request to update server state
+                            htmx.trigger(toggle, 'change');
+                        }
+                    }
+                } catch (e) {
+                    console.warn('localStorage unavailable:', e);
+                }
+            });
+        """),
         cls="card"
     )
 
@@ -143,15 +238,14 @@ def single_target_temp_form() -> Form:
     )
 
 def get_focused_font_size(sensor_count: int) -> str:
-    """Calculate focused sensor font size based on active sensor count"""
+    """Calculate focused sensor font size based on active sensor count with multiplier"""
     # Base font sizes increased for better visibility
     base_font_map = {1: "8rem", 2: "8rem", 3: "7rem", 4: "6rem", 5: "5rem"}
     maximized_font_map = {1: "12rem", 2: "10rem", 3: "9rem", 4: "8rem", 5: "7rem"}
-    
-    if state.maximized:
-        return maximized_font_map.get(sensor_count, "6rem")
-    else:
-        return base_font_map.get(sensor_count, "4rem")
+
+    base_size = maximized_font_map.get(sensor_count, "6rem") if state.maximized else base_font_map.get(sensor_count, "4rem")
+    # Apply font size multiplier using calc()
+    return f"calc({base_size} * var(--font-size-multiplier, 1.0))"
 
 def multi_sensor_view() -> Div:
     """Main orchestrator for multi-sensor UI - adapts based on sensor count"""
@@ -208,11 +302,14 @@ def compact_sensor_card(sensor_id: str) -> Article:
     target_temp = state.sensor_state.target_temps.get(sensor_id)
     sensor_name = state.sensor_state.sensor_names.get(sensor_id, sensor_id)
 
+    # Apply font size multiplier to compact card temp display
+    compact_temp_size = "calc(2.5rem * var(--font-size-multiplier, 1.0))"
+
     return Article(
         H4(sensor_name, style="margin: 0 0 0.5rem 0; font-size: 0.875rem;"),
         P(
             f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
-            style="font-size: 2.5rem; font-weight: bold; margin: 0; text-align: center;"
+            style=f"font-size: {compact_temp_size}; font-weight: bold; margin: 0; text-align: center;"
         ),
         P(
             f"Target: {target_temp:.1f}°C" if target_temp is not None else "No target",
@@ -687,13 +784,15 @@ def multi_sensor_grid_ui(sensor_data: List[Dict[str, Any]]) -> Div:
     else:
         grid_cols = "1fr 1fr 1fr"
 
-    # Font size based on count
+    # Font size based on count with multiplier
     if sensor_count <= 2:
-        temp_font_size = "4rem"
+        base_font_size = "4rem"
     elif sensor_count <= 4:
-        temp_font_size = "3rem"
+        base_font_size = "3rem"
     else:
-        temp_font_size = "2rem"
+        base_font_size = "2rem"
+
+    temp_font_size = f"calc({base_font_size} * var(--font-size-multiplier, 1.0))"
 
     # Create card for each sensor
     sensor_cards = []

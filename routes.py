@@ -15,6 +15,7 @@ from device_utils import TEST_MODE as GLOBAL_TEST_MODE
 from ui_components import (
     temp_monitor_ui,
     device_connection_ui, monitoring_controls, status_dialog, maximize_controls,
+    font_size_controls,
     notification_controls, single_target_temp_form,
     multi_sensor_grid_ui, sensor_management_ui, alert_audio_elements,
     alert_dialog, multi_sensor_view, focus_mode_layout, sensor_setup_panel
@@ -99,6 +100,7 @@ def register_routes(rt):
                         ),
                         # Controls
                         Div(
+                            font_size_controls(),
                             maximize_controls(),
                             notification_controls(state.notifications_enabled),
                             monitoring_controls(),
