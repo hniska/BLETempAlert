@@ -119,155 +119,6 @@ def maximize_controls() -> Form:
         cls="card"
     )
 
-def sensor_management_card(sensor_id: str, sensor_name: str, devices: List[Any], 
-                          manager: Optional[Any] = None) -> Article:
-    """Generate individual sensor management card"""
-    
-    # Get current sensor state
-    is_connected = False
-    connection_status = "disconnected"
-    current_temp = None
-    target_temp = 25.0 if sensor_id == "sensor_1" else 30.0
-    selected_device_index = None
-    
-    if manager and hasattr(manager, 'state'):
-        is_connected = manager.state.is_sensor_connected(sensor_id)
-        connection_status = "connected" if is_connected else "disconnected"
-        current_temp = manager.state.current_temps.get(sensor_id)
-        target_temp = manager.state.target_temps.get(sensor_id, target_temp)
-        
-    # Status indicator
-    status_color = "var(--form-element-valid-border-color)" if is_connected else "var(--muted-color)"
-    status_text = "● Connected" if is_connected else "● Disconnected"
-    
-    # Device dropdown - filter out devices used by other sensors
-    used_devices = set()
-    if manager and hasattr(manager, 'state'):
-        for other_sensor_id, device in manager.state.sensors.items():
-            if other_sensor_id != sensor_id and device is not None:
-                # Find the device index in the devices list
-                for i, d in enumerate(devices):
-                    if hasattr(device, 'name') and hasattr(d, 'name') and device.name == d.name:
-                        used_devices.add(i)
-                        break
-    
-    available_devices = []
-    for i, device in enumerate(devices):
-        if i not in used_devices:
-            available_devices.append((i, device))
-    
-    device_select = Select(
-        *[Option(
-            f"{device.name} ({device.address})",
-            value=str(i),
-            selected=(i == selected_device_index)
-        ) for i, device in available_devices] if available_devices else [
-            Option("No available devices", disabled=True)
-        ],
-        name="device_index",
-        style=BUTTON_STYLE,
-        id=f"{sensor_id}-device-select",
-        data_testid=f"{sensor_id}-device-select"
-    )
-    
-    # Connection controls
-    if is_connected:
-        connection_button = Button(
-            "Disconnect",
-            type="submit",
-            cls="secondary",
-            style=BUTTON_STYLE,
-            hx_post=f"/sensor-disconnect/{sensor_id}",
-            hx_target="#dual-sensor-container"
-        )
-    else:
-        connection_button = Button(
-            "Connect",
-            type="submit",
-            cls="primary",
-            style=BUTTON_STYLE,
-            hx_post=f"/sensor-connect/{sensor_id}",
-            hx_target="#dual-sensor-container",
-            hx_include=f"#{sensor_id}-device-select",
-            data_testid=f"{sensor_id}-connect-button"
-        )
-    
-    # Target temperature form
-    target_form = Form(
-        Div(
-            Input(
-                type="number",
-                step="0.1",
-                name="target_temp",
-                value=str(target_temp),
-                placeholder="25.0",
-                style="width: 80px; display: inline-block; margin-right: 0.5rem;"
-            ),
-            Button(
-                "Set",
-                type="submit",
-                cls="primary",
-                style="padding: 0.25rem 0.5rem; font-size: 0.875rem;",
-                data_testid=f"{sensor_id}-set-target"
-            ),
-            style="display: flex; align-items: center; gap: 0.5rem;"
-        ),
-        hx_post=f"/sensor-set-target/{sensor_id}",
-        hx_target=f"#{sensor_id}-temp-display"
-    )
-    
-    return Article(
-        # Header with status
-        Div(
-            H4(sensor_name, style="margin: 0;"),
-            P(status_text, style=f"margin: 0; color: {status_color}; font-size: 0.875rem;"),
-            style="margin-bottom: 1rem;"
-        ),
-        
-        # Connection controls
-        Div(
-            Label(f"Device:", style="font-size: 0.875rem; margin-bottom: 0.25rem;"),
-            device_select,
-            connection_button,
-            style="margin-bottom: 1rem;"
-        ),
-        
-        # Temperature display
-        Div(
-        P(
-            f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
-            style="font-size: 3.5rem; font-weight: bold; margin: 0; text-align: center;"
-        ),
-            Div(
-                Label("Target:", style="font-size: 0.875rem; margin-right: 0.5rem;"),
-                target_form,
-                style="display: flex; align-items: center; justify-content: center; margin-top: 0.5rem;"
-            ),
-            id=f"{sensor_id}-temp-display",
-            style="text-align: center; margin-bottom: 1rem;"
-        ),
-
-        # Alert toggle
-        Form(
-            Label(
-                Input(
-                    type="checkbox",
-                    name="enabled",
-                    checked=state.alerts_enabled.get(sensor_id, True),
-                    role="switch"
-                ),
-                "Enable Alerts"
-            ),
-            hx_post=f"/sensors/{sensor_id}/alerts",
-            hx_swap="none",
-            style="margin-bottom: 1rem;"
-        ),
-        
-        cls="card",
-        id=f"{sensor_id}-card",
-        style="height: 100%;"
-    )
-
 def single_target_temp_form() -> Form:
     """Generate single sensor target temperature form"""
     return Form(
@@ -357,10 +208,6 @@ def compact_sensor_card(sensor_id: str) -> Article:
     target_temp = state.sensor_state.target_temps.get(sensor_id)
     sensor_name = state.sensor_state.sensor_names.get(sensor_id, sensor_id)
 
-    # Alert indicator
-    alerts_enabled = state.alerts_enabled.get(sensor_id, True)
-    alert_indicator = "🔔" if alerts_enabled else "🔕"
-
     return Article(
         H4(sensor_name, style="margin: 0 0 0.5rem 0; font-size: 0.875rem;"),
         P(
@@ -371,7 +218,6 @@ def compact_sensor_card(sensor_id: str) -> Article:
             f"Target: {target_temp:.1f}°C" if target_temp is not None else "No target",
             style="font-size: 0.75rem; color: var(--muted-color); text-align: center; margin: 0.25rem 0;"
         ),
-        P(alert_indicator, style="text-align: center; margin: 0;"),
         cls="card compact-sensor-card",
         style="min-width: 120px; text-align: center; cursor: pointer;",
         hx_post=f"/sensors/{sensor_id}/focus",
@@ -389,11 +235,28 @@ def focused_sensor_display(sensor_id: str, total_sensor_count: int) -> Article:
     # Responsive font size
     temp_font_size = get_focused_font_size(total_sensor_count)
 
-    # Alert status
-    alerts_enabled = state.alerts_enabled.get(sensor_id, True)
-    global_muted = state.alerts_muted
-    alert_status = "Disabled" if not alerts_enabled or global_muted else "Enabled"
-    alert_color = "var(--muted-color)" if not alerts_enabled or global_muted else "var(--form-element-valid-border-color)"
+    # Target display with unset option
+    if target_temp is not None:
+        target_display = Div(
+            P(
+                f"Target: {target_temp:.1f}°C",
+                style="font-size: 1.25rem; color: var(--muted-color); text-align: center; margin: 0.5rem 0;"
+            ),
+            Button(
+                "Unset Target",
+                cls="secondary outline",
+                style="font-size: 0.75rem; padding: 0.25rem 0.5rem;",
+                hx_post=f"/sensors/{sensor_id}/target/unset",
+                hx_target=".focus-mode-layout",
+                hx_swap="outerHTML"
+            ),
+            style="text-align: center;"
+        )
+    else:
+        target_display = P(
+            "Target: Not Set",
+            style="font-size: 1.25rem; color: var(--muted-color); text-align: center; margin: 0.5rem 0;"
+        )
 
     return Article(
         Div(
@@ -402,14 +265,7 @@ def focused_sensor_display(sensor_id: str, total_sensor_count: int) -> Article:
                 f"{current_temp:.1f}°C" if current_temp is not None else "N/A",
                 style=f"font-size: {temp_font_size}; font-weight: bold; margin: 0; text-align: center;"
             ),
-            P(
-                f"Target: {target_temp:.1f}°C" if target_temp is not None else "Not set",
-                style="font-size: 1.25rem; color: var(--muted-color); text-align: center; margin: 0.5rem 0;"
-            ),
-            P(
-                f"Alerts: {alert_status}",
-                style=f"font-size: 1rem; color: {alert_color}; text-align: center; margin: 0.5rem 0;"
-            ),
+            target_display,
             P(
                 f"Last Update: {last_update.strftime('%H:%M:%S')}" if last_update else "No updates yet",
                 style="font-size: 0.875rem; color: var(--muted-color); text-align: center; margin: 0;"
@@ -442,7 +298,7 @@ def sensor_setup_panel() -> Div:
                 {
                     'sensor_id': sid,
                     'name': state.sensor_state.sensor_names.get(sid, sid),
-                    'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                    'target_temp': state.sensor_state.target_temps.get(sid),
                     'connected': state.sensor_state.is_sensor_connected(sid)
                 }
                 for sid in state.sensor_state.sensors.keys()
@@ -527,10 +383,10 @@ def sensor_setup_panel() -> Div:
 
 def notification_controls(notifications_enabled: bool) -> Div:
     """Generate notification controls UI with PicoCSS styling
-    
+
     Args:
         notifications_enabled: Current state of notifications
-        
+
     Returns:
         Div: Container with notification controls
     """
@@ -544,11 +400,15 @@ def notification_controls(notifications_enabled: bool) -> Div:
                     checked=notifications_enabled,
                     role="switch"  # PicoCSS switch role
                 ),
-                "Enable Notifications"
+                "Send External Notifications"  # Changed from "Enable Notifications"
             ),
             hx_post="/toggle-notifications",
             hx_trigger="change",
             hx_swap="none"
+        ),
+        P(
+            "Controls ntfy push notifications only. UI alerts are controlled by sensor target settings.",
+            style="font-size: 0.75rem; color: var(--muted-color); margin-top: 0.5rem;"
         ),
         cls="card",  # PicoCSS card component
         id="notification-controls"
@@ -669,7 +529,7 @@ def sensor_management_ui(sensors: List[Dict[str, Any]], available_devices: List[
     for sensor_info in sensors:
         sensor_id = sensor_info.get('sensor_id', 'unknown')
         sensor_name = sensor_info.get('name', sensor_id)
-        target_temp = sensor_info.get('target_temp', 25.0)
+        target_temp = sensor_info.get('target_temp')
         is_connected = sensor_info.get('connected', False)
 
         # Skip main sensor in management UI (handled separately)
@@ -716,7 +576,7 @@ def sensor_management_ui(sensors: List[Dict[str, Any]], available_devices: List[
                 hx_swap="outerHTML"
             )
 
-        # Target temp form
+        # Target temp form with Set and Unset buttons
         target_form = Form(
             Div(
                 Label("Target (°C):", style="font-size: 0.875rem; margin-right: 0.5rem;"),
@@ -724,14 +584,25 @@ def sensor_management_ui(sensors: List[Dict[str, Any]], available_devices: List[
                     type="number",
                     step="0.1",
                     name="target_temp",
-                    value=str(target_temp),
+                    value=str(target_temp) if target_temp is not None else "",
+                    placeholder="Not set",
                     style="width: 80px; display: inline-block; margin-right: 0.5rem;"
                 ),
                 Button(
                     "Set",
                     type="submit",
                     cls="primary",
-                    style="padding: 0.25rem 0.5rem; font-size: 0.875rem;"
+                    style="padding: 0.25rem 0.5rem; font-size: 0.875rem; margin-right: 0.25rem;"
+                ),
+                Button(
+                    "Unset",
+                    type="button",
+                    cls="secondary outline",
+                    style="padding: 0.25rem 0.5rem; font-size: 0.875rem;",
+                    hx_post=f"/sensors/{sensor_id}/target/unset",
+                    hx_target="#sensor-management-container",
+                    hx_swap="outerHTML",
+                    disabled=(target_temp is None)  # Disable if already None
                 ),
                 style="display: flex; align-items: center;"
             ),

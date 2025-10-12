@@ -155,7 +155,7 @@ def register_routes(rt):
                     {
                         'sensor_id': sid,
                         'name': state.sensor_state.sensor_names.get(sid, sid),
-                        'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                        'target_temp': state.sensor_state.target_temps.get(sid),
                         'connected': state.sensor_state.is_sensor_connected(sid)
                     }
                     for sid in state.sensor_state.sensors.keys()
@@ -172,7 +172,7 @@ def register_routes(rt):
                     {
                         'sensor_id': sid,
                         'name': state.sensor_state.sensor_names.get(sid, sid),
-                        'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                        'target_temp': state.sensor_state.target_temps.get(sid),
                         'connected': state.sensor_state.is_sensor_connected(sid)
                     }
                     for sid in state.sensor_state.sensors.keys()
@@ -283,7 +283,7 @@ def register_routes(rt):
             {
                 'sensor_id': sid,
                 'name': state.sensor_state.sensor_names.get(sid, sid),
-                'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                'target_temp': state.sensor_state.target_temps.get(sid),
                 'connected': state.sensor_state.is_sensor_connected(sid)
             }
             for sid in state.sensor_state.sensors.keys()
@@ -312,7 +312,7 @@ def register_routes(rt):
             {
                 'sensor_id': sid,
                 'name': state.sensor_state.sensor_names.get(sid, sid),
-                'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                'target_temp': state.sensor_state.target_temps.get(sid),
                 'connected': state.sensor_state.is_sensor_connected(sid)
             }
             for sid in state.sensor_state.sensors.keys()
@@ -337,7 +337,47 @@ def register_routes(rt):
             {
                 'sensor_id': sid,
                 'name': state.sensor_state.sensor_names.get(sid, sid),
-                'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                'target_temp': state.sensor_state.target_temps.get(sid),
+                'connected': state.sensor_state.is_sensor_connected(sid)
+            }
+            for sid in state.sensor_state.sensors.keys()
+        ]
+        return sensor_management_ui(sensors, state.found_devices)
+
+    @rt("/sensors/{sensor_id}/target/unset")
+    async def post(sensor_id: str, session=None):
+        """Unset target temperature for a specific sensor (remove from alerting)"""
+        logger.info(f"Unsetting target for sensor {sensor_id}")
+
+        try:
+            # Validate sensor exists
+            if sensor_id not in state.sensor_state.sensors:
+                logger.warning(f"Sensor {sensor_id} not found")
+                sensors = [
+                    {
+                        'sensor_id': sid,
+                        'name': state.sensor_state.sensor_names.get(sid, sid),
+                        'target_temp': state.sensor_state.target_temps.get(sid),
+                        'connected': state.sensor_state.is_sensor_connected(sid)
+                    }
+                    for sid in state.sensor_state.sensors.keys()
+                ]
+                return sensor_management_ui(sensors, state.found_devices)
+
+            # Set target to None
+            state.sensor_state.target_temps[sensor_id] = None
+            logger.info(f"Target temperature unset for {sensor_id}")
+
+        except Exception as e:
+            error_msg = f"Error unsetting target for sensor {sensor_id}: {str(e)}"
+            logger.error(error_msg, exc_info=True)
+
+        # Return updated sensor management UI
+        sensors = [
+            {
+                'sensor_id': sid,
+                'name': state.sensor_state.sensor_names.get(sid, sid),
+                'target_temp': state.sensor_state.target_temps.get(sid),
                 'connected': state.sensor_state.is_sensor_connected(sid)
             }
             for sid in state.sensor_state.sensors.keys()
@@ -355,11 +395,11 @@ def register_routes(rt):
             sensor_num = len([s for s in existing_ids if s.startswith("sensor_")]) + 1
             sensor_id = f"sensor_{sensor_num}"
 
-            # Add sensor to state
+            # Add sensor to state with None as default target
             state.sensor_state.add_sensor(
                 sensor_id=sensor_id,
                 name=sensor_name or f"Sensor {sensor_num}",
-                target_temp=target_temp or 25.0
+                target_temp=target_temp  # Will be None if not provided
             )
 
             logger.info(f"Added sensor {sensor_id}")
@@ -373,7 +413,7 @@ def register_routes(rt):
             {
                 'sensor_id': sid,
                 'name': state.sensor_state.sensor_names.get(sid, sid),
-                'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                'target_temp': state.sensor_state.target_temps.get(sid),
                 'connected': state.sensor_state.is_sensor_connected(sid)
             }
             for sid in state.sensor_state.sensors.keys()
@@ -409,7 +449,7 @@ def register_routes(rt):
             {
                 'sensor_id': sid,
                 'name': state.sensor_state.sensor_names.get(sid, sid),
-                'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                'target_temp': state.sensor_state.target_temps.get(sid),
                 'connected': state.sensor_state.is_sensor_connected(sid)
             }
             for sid in state.sensor_state.sensors.keys()
@@ -443,36 +483,6 @@ def register_routes(rt):
             logger.error(error_msg, exc_info=True)
             return Div(f"Error: {str(e)}", cls="card")
 
-    @rt("/sensors/{sensor_id}/alerts")
-    async def post(sensor_id: str, enabled: Optional[str] = None, session=None):
-        """Toggle per-sensor alerts"""
-        logger.info(f"Toggling alerts for sensor {sensor_id}: {enabled}")
-
-        try:
-            # Convert string to boolean
-            alerts_enabled = enabled == "on"
-
-            # Update alerts state
-            state.alerts_enabled[sensor_id] = alerts_enabled
-            logger.info(f"Alerts for sensor {sensor_id} set to {alerts_enabled}")
-
-            # Return updated sensor management UI
-            sensors = [
-                {
-                    'sensor_id': sid,
-                    'name': state.sensor_state.sensor_names.get(sid, sid),
-                    'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
-                    'connected': state.sensor_state.is_sensor_connected(sid)
-                }
-                for sid in state.sensor_state.sensors.keys()
-            ]
-            return sensor_management_ui(sensors, state.found_devices)
-
-        except Exception as e:
-            error_msg = f"Error toggling alerts for sensor {sensor_id}: {str(e)}"
-            logger.error(error_msg, exc_info=True)
-            return Div(f"Error: {str(e)}", cls="card")
-
     @rt("/sensors/alerts/mute-all")
     async def post(session=None):
         """Toggle global alert mute"""
@@ -498,7 +508,7 @@ def register_routes(rt):
             {
                 'sensor_id': sid,
                 'name': state.sensor_state.sensor_names.get(sid, sid),
-                'target_temp': state.sensor_state.target_temps.get(sid, 25.0),
+                'target_temp': state.sensor_state.target_temps.get(sid),
                 'connected': state.sensor_state.is_sensor_connected(sid)
             }
             for sid in state.sensor_state.sensors.keys()

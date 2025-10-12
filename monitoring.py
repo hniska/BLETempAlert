@@ -8,19 +8,19 @@ from state_manager import state
 logger = logging.getLogger(__name__)
 
 
-def should_alert(sensor_id: str) -> bool:
+def should_alert(sensor_id: str, target_temp: Optional[float]) -> bool:
     """Check if alerts should be emitted for a sensor
 
     Returns False if:
     - Global alerts are muted
-    - Per-sensor alerts are disabled for this sensor
+    - Target temperature is not set (None)
     """
     # Check global mute first
     if state.alerts_muted:
         return False
 
-    # Check per-sensor alerts (default True if not set)
-    return state.alerts_enabled.get(sensor_id, True)
+    # Check if target is set (replaces per-sensor alerts_enabled)
+    return target_temp is not None
 
 
 async def monitor_temperature():
@@ -309,9 +309,10 @@ async def monitor_sensors():
                         # Generic per-sensor AlertManager path disabled per direction-aware-alerts plan
                         # Only use handle_sensor_notifications() for per-sensor alerts
                         # AlertManager remains active for differential and system alerts
-                        
-                        # Send direction-aware notifications for target reached/approaching
-                        if state.notifications_enabled and should_alert(sensor_id):
+
+                        # Send direction-aware notifications and UI alerts for target reached/approaching
+                        # UI alerts fire when target is set, ntfy only when notifications_enabled
+                        if should_alert(sensor_id, target_temp):
                             # Call simplified notification handler
                             approaching_alerted[sensor_id], target_alerted[sensor_id] = \
                                 await handle_sensor_notifications(
@@ -392,12 +393,15 @@ async def handle_sensor_notifications(
     # State 2: Target Reached (within 0.5°C)
     if temp_diff <= target_reached_threshold:
         if not target_alerted:
-            await state.notification_manager.send_notification(
-                message=f"{sensor_name}: Target temperature reached: {temperature:.1f}°C",
-                title="Temperature Alert",
-                tags=["thermometer", "target-reached"],
-                priority="default"
-            )
+            # Send ntfy notification only if notifications are enabled
+            if state.notifications_enabled:
+                await state.notification_manager.send_notification(
+                    message=f"{sensor_name}: Target temperature reached: {temperature:.1f}°C",
+                    title="Temperature Alert",
+                    tags=["thermometer", "target-reached"],
+                    priority="default"
+                )
+            # Always set UI alert regardless of notification setting
             state.ui_alert = {
                 "audioId": "temp-alert",
                 "message": f"{sensor_name}: Target temperature reached! Current: {temperature:.1f}°C",
@@ -410,12 +414,15 @@ async def handle_sensor_notifications(
     # State 1: Approaching Target (within 2.0°C, but more than 0.5°C away)
     elif temp_diff <= approaching_threshold:
         if not approaching_alerted:
-            await state.notification_manager.send_notification(
-                message=f"{sensor_name}: Approaching target temperature! Current: {temperature:.1f}°C",
-                title="Temperature Warning",
-                tags=["thermometer", "approaching"],
-                priority="low"
-            )
+            # Send ntfy notification only if notifications are enabled
+            if state.notifications_enabled:
+                await state.notification_manager.send_notification(
+                    message=f"{sensor_name}: Approaching target temperature! Current: {temperature:.1f}°C",
+                    title="Temperature Warning",
+                    tags=["thermometer", "approaching"],
+                    priority="low"
+                )
+            # Always set UI alert regardless of notification setting
             state.ui_alert = {
                 "audioId": "temp-warning",
                 "message": f"{sensor_name}: Approaching target temperature! Current: {temperature:.1f}°C",

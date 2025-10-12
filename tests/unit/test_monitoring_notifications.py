@@ -207,27 +207,60 @@ class TestNotificationLogic:
         assert "target" in call_args[1]['message'].lower() or "reached" in call_args[1]['message'].lower()
 
     @pytest.mark.asyncio
-    async def test_notification_not_sent_when_disabled(self, mock_state):
-        """Test that notification is NOT sent when notifications are disabled."""
-        mock_state.notifications_enabled = False
-        mock_state.current_temp = 24.8
+    async def test_ui_alert_fires_when_notifications_disabled(self, mock_state):
+        """Test that UI alert is set even when external notifications are disabled.
 
-        read_count = 0
-
-        async def stop_after_one_read(*args):
-            nonlocal read_count
-            read_count += 1
-            if read_count >= 1:
-                mock_state.monitoring = False
-            return 25.0
-
-        mock_state.temp_sensor.async_read_data = AsyncMock(side_effect=stop_after_one_read)
-
+        This ensures that 'Send External Notifications' only controls ntfy,
+        not the UI/audio alerts which should fire whenever a target is set.
+        """
         with patch('monitoring.state', mock_state):
-            await monitor_temperature()
+            # Disable external notifications but alert should still fire
+            mock_state.notifications_enabled = False
 
-        # Verify notification was NOT sent
-        assert not mock_state.notification_manager.send_notification.called
+            # Target reached
+            approaching, target = await handle_sensor_notifications(
+                sensor_id="test",
+                temperature=25.0,
+                target_temp=25.0,
+                approaching_alerted=False,
+                target_alerted=False
+            )
+
+            # Verify ntfy notification was NOT sent
+            assert not mock_state.notification_manager.send_notification.called
+
+            # Verify UI alert WAS set (this is the key behavior)
+            assert mock_state.ui_alert is not None
+            assert mock_state.ui_alert['audioId'] == 'temp-alert'
+            assert 'Target temperature reached' in mock_state.ui_alert['message']
+
+            # Verify alert state was updated
+            assert target is True
+
+    @pytest.mark.asyncio
+    async def test_ntfy_notification_sent_when_enabled(self, mock_state):
+        """Test that ntfy notification is sent when notifications are enabled."""
+        with patch('monitoring.state', mock_state):
+            # Enable external notifications
+            mock_state.notifications_enabled = True
+
+            # Target reached
+            approaching, target = await handle_sensor_notifications(
+                sensor_id="test",
+                temperature=25.0,
+                target_temp=25.0,
+                approaching_alerted=False,
+                target_alerted=False
+            )
+
+            # Verify ntfy notification WAS sent
+            assert mock_state.notification_manager.send_notification.called
+
+            # Verify UI alert was also set
+            assert mock_state.ui_alert is not None
+
+            # Verify alert state was updated
+            assert target is True
 
     @pytest.mark.asyncio
     async def test_approaching_alert_sent_once(self, mock_state):

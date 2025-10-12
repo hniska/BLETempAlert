@@ -56,7 +56,6 @@ class AppState:
 
         # Multi-sensor UI state
         self.focused_sensor_id: Optional[str] = None  # Which sensor is large display
-        self.alerts_enabled: Dict[str, bool] = {}  # sensor_id -> alerts on/off (in-memory)
         self.alerts_muted: bool = False  # Global mute override
 
         self.ui_alert: Optional[Dict[str, str]] = None
@@ -70,7 +69,7 @@ class AppState:
         self.sensor_state.add_sensor(
             sensor_id="sensor_1",
             name="Sensor 1",
-            target_temp=25.0  # Default target
+            target_temp=None  # No target until explicitly set
         )
         
         # Backward compatibility: also expose as "main" sensor
@@ -197,7 +196,7 @@ class MultiSensorState:
         self.active_runs: Dict[str, int] = {}
         self.lock: Lock = Lock()
     
-    def add_sensor(self, sensor_id: str, name: str, target_temp: float) -> None:
+    def add_sensor(self, sensor_id: str, name: str, target_temp: Optional[float] = None) -> None:
         """Add a sensor to the application state"""
         self.sensors[sensor_id] = None  # Will hold device object when connected
         self.sensor_names[sensor_id] = name

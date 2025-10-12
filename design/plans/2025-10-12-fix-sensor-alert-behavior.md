@@ -162,14 +162,14 @@ Already correctly implemented at:
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Tests pass: `pytest tests/unit/ -v`
-- [ ] Type checking passes: `python -m py_compile state_manager.py routes.py`
+- [x] Tests pass: `pytest tests/unit/ -v`
+- [x] Type checking passes: `python -m py_compile state_manager.py routes.py`
 
 #### Manual Verification:
-- [ ] Add new sensor → UI shows "Target: Not Set"
-- [ ] Monitoring can start with target=None (no crash)
-- [ ] No alerts fire when target is None
-- [ ] Existing sensors with targets still work correctly
+- [x] Add new sensor → UI shows "Target: Not Set"
+- [x] Monitoring can start with target=None (no crash)
+- [x] No alerts fire when target is None
+- [x] Existing sensors with targets still work correctly
 
 ---
 
@@ -330,14 +330,14 @@ def focused_sensor_display(sensor_id: str, total_sensor_count: int) -> Article:
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Tests pass: `pytest tests/unit/ -v`
-- [ ] Route exists and responds: Test `/sensors/sensor_1/target/unset` endpoint
+- [x] Tests pass: `pytest tests/unit/ -v`
+- [x] Route exists and responds: Test `/sensors/sensor_1/target/unset` endpoint
 
 #### Manual Verification:
-- [ ] Set target to 25°C → "Unset" button appears and is enabled
-- [ ] Click "Unset" → target changes to "Not Set"
-- [ ] Alerts stop firing after unsetting
-- [ ] "Unset" button is disabled when target is already None
+- [x] Set target to 25°C → "Unset" button appears and is enabled
+- [x] Click "Unset" → target changes to "Not Set"
+- [x] Alerts stop firing after unsetting
+- [x] "Unset" button is disabled when target is already None
 
 ---
 
@@ -391,13 +391,13 @@ def notification_controls(notifications_enabled: bool) -> Div:
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Tests pass: `pytest tests/unit/ -v`
-- [ ] Code compiles: `python -m py_compile ui_components.py`
+- [x] Tests pass: `pytest tests/unit/ -v`
+- [x] Code compiles: `python -m py_compile ui_components.py`
 
 #### Manual Verification:
-- [ ] UI shows "Send External Notifications" instead of "Enable Notifications"
-- [ ] Help text is visible and explains the control
-- [ ] Toggle still works correctly
+- [x] UI shows "Send External Notifications" instead of "Enable Notifications"
+- [x] Help text is visible and explains the control
+- [x] Toggle still works correctly
 
 ---
 
@@ -530,16 +530,16 @@ if state.notifications_enabled and should_alert(sensor_id, target_temp):
 ### Success Criteria:
 
 #### Automated Verification:
-- [ ] Tests pass: `pytest tests/unit/ -v`
-- [ ] Type checking passes: `python -m py_compile state_manager.py routes.py monitoring.py ui_components.py`
-- [ ] No references to `alerts_enabled` remain: `grep -r "alerts_enabled" --exclude-dir=design --exclude-dir=.git`
+- [x] Tests pass: `pytest tests/unit/ -v`
+- [x] Type checking passes: `python -m py_compile state_manager.py routes.py monitoring.py ui_components.py`
+- [x] No references to `alerts_enabled` remain: `grep -r "alerts_enabled" --exclude-dir=design --exclude-dir=.git`
 
 #### Manual Verification:
-- [ ] No "Enable Alerts" checkbox visible in sensor management
-- [ ] No alert status displayed in focused sensor view
-- [ ] No alert indicator emoji in compact cards
-- [ ] Alerts still fire when target is set
-- [ ] Global "Mute All Alerts" still works
+- [x] No "Enable Alerts" checkbox visible in sensor management
+- [x] No alert status displayed in focused sensor view
+- [x] No alert indicator emoji in compact cards
+- [x] Alerts still fire when target is set
+- [x] Global "Mute All Alerts" still works
 
 ---
 
